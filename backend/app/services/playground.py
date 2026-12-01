@@ -22,6 +22,7 @@ import requests
 from sqlalchemy import or_, select
 
 from app.classifier_core import zero_shot
+from app.classifier_core.host_http import session
 from app.classifier_core.llm import CATEGORY_NAMES, LLM_MAX_WORDS, PROMPTS_DIR, _truncate
 from app.config import settings
 from app.extensions import db
@@ -65,7 +66,7 @@ class PlaygroundError(ValueError):
 def llm_models() -> tuple[list[dict[str, str]], str]:
     """Models the host llama-server router offers, with load state; and an error if unreachable."""
     try:
-        r = requests.get(f"{settings.llm_base_url.rstrip('/')}/models", timeout=5)
+        r = session().get(f"{settings.llm_base_url.rstrip('/')}/models", timeout=5)
         r.raise_for_status()
         data = r.json()["data"]
     except (requests.RequestException, KeyError, ValueError) as exc:
@@ -75,7 +76,7 @@ def llm_models() -> tuple[list[dict[str, str]], str]:
 
 def nli_server_ok() -> bool:
     try:
-        return requests.get(settings.playground_nli_url, timeout=5).ok
+        return session().get(settings.playground_nli_url, timeout=5).ok
     except requests.RequestException:
         return False
 
@@ -377,10 +378,10 @@ def _free_gpu_for(engine: str) -> None:
         if engine == "nli":
             for m, status in [(m["id"], m["status"]) for m in llm_models()[0]]:
                 if status == "loaded":
-                    requests.post(f"{settings.llm_base_url.rstrip('/')}/models/unload",
-                                  json={"model": m}, timeout=60)  # fmt: skip
+                    session().post(f"{settings.llm_base_url.rstrip('/')}/models/unload",
+                                   json={"model": m}, timeout=60)  # fmt: skip
         else:
-            requests.post(f"{settings.playground_nli_url.rstrip('/')}/unload", timeout=60)
+            session().post(f"{settings.playground_nli_url.rstrip('/')}/unload", timeout=60)
     except requests.RequestException as exc:  # the next request reports the real problem
         log.warning("playground.free_gpu_failed", engine=engine, error=str(exc))
 
@@ -410,8 +411,8 @@ def explain(s: SetupSpec, text: str) -> dict[str, str]:
                             "json_schema": {"name": "classification", "schema": EXPLAIN_SCHEMA}},
         "chat_template_kwargs": {"enable_thinking": False},
     }  # fmt: skip
-    r = requests.post(f"{settings.llm_base_url.rstrip('/')}/v1/chat/completions", json=body,
-                      timeout=LLM_TIMEOUT)  # fmt: skip
+    r = session().post(f"{settings.llm_base_url.rstrip('/')}/v1/chat/completions", json=body,
+                       timeout=LLM_TIMEOUT)  # fmt: skip
     r.raise_for_status()
     out = json.loads(r.json()["choices"][0]["message"]["content"])
     return {"tier": out["tier"], "reason": out["reason"]}

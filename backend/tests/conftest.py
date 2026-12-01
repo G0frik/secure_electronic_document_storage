@@ -243,3 +243,14 @@ def logged_in_guest(client, db_session, seeded_guest, csrf_token) -> User:
     )
     assert response.status_code == 200, response.data
     return seeded_guest
+
+
+@pytest.fixture(autouse=True)
+def _host_http_without_vault(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Host model servers are mocked in tests: a plain session, no Vault lookups (which would
+    show up as extra HTTP calls under `responses`). test_host_http builds the real one."""
+    import requests
+
+    from app.classifier_core import host_http
+
+    monkeypatch.setattr(host_http, "_session", requests.Session())

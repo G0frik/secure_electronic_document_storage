@@ -211,7 +211,7 @@ services:
       CLASSIFIER_ENGINE: ${CLASSIFIER_ENGINE:-nli}
       CLASSIFIER_DEFENSES: ${CLASSIFIER_DEFENSES:-}
       CLASSIFIER_DETECTOR: ${CLASSIFIER_DETECTOR:-pg2}
-      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:18080}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://host.docker.internal:18080}
       LLM_MODEL: ${LLM_MODEL:-gemma4-12b}
       LOG_LEVEL: ${LOG_LEVEL}
       MAIL_SERVER: ${MAIL_SERVER}

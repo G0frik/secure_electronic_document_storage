@@ -13,9 +13,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import requests
-
 from app.classifier_core import zero_shot
+from app.classifier_core.host_http import session
 from app.classifier_core.tiers import Tier
 
 CATEGORY_NAMES = [zero_shot.short_name(c) for c in zero_shot.CATEGORIES]
@@ -122,7 +121,7 @@ class LlmEngine:
 
     def server_info(self) -> dict[str, Any]:
         """What llama-server reports about itself, for the manifest."""
-        props = requests.get(f"{self.base_url}/props", timeout=10).json()
+        props = session().get(f"{self.base_url}/props", timeout=10).json()
         gen = props.get("default_generation_settings", {})
         return {
             "model_path": props.get("model_path"),
@@ -148,7 +147,7 @@ class LlmEngine:
         }
         if self.top_p is not None:
             body["top_p"] = self.top_p
-        resp = requests.post(
+        resp = session().post(
             f"{self.base_url}/v1/chat/completions", json=body, timeout=self.timeout
         )
         resp.raise_for_status()
