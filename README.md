@@ -31,6 +31,8 @@ docker compose exec backend flask seed-demo   # sample files, shares, a share li
 
 Open https://localhost and accept the self-signed certificate.
 
+The backend and worker run as uid 10001. On a Linux host, make `logs/` writable for it (`sudo chown 10001 logs`) before the first start. Stacks created before this change: hand the model cache and old log files over once with `docker compose run --rm --no-deps --user root --entrypoint sh worker -c "chown -R 10001:10001 /cache/huggingface /var/log/docstore"`, and recreate the frontend's `node_modules` volume with `docker compose up -d --renew-anon-volumes frontend`.
+
 | Account | Password | Role |
 |---|---|---|
 | admin@example.com | `ChangeMeNow123!` | admin |

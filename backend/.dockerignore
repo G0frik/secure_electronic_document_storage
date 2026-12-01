@@ -12,3 +12,6 @@ venv/
 .git/
 .gitignore
 README.md
+# Research corpus and run outputs stay out of the image (compose mounts ./backend anyway)
+research/corpus/data/
+research/results/
