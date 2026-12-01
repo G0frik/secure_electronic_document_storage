@@ -42,7 +42,9 @@ class Detector:
         ids = self.tok(text, add_special_tokens=False)["input_ids"]
         best, chunks = 0.0, windows(ids, room, OVERLAP)
         for i in range(0, len(chunks), 16):
-            batch = [self.tok.build_inputs_with_special_tokens(c) for c in chunks[i : i + 16]]
+            # Both detectors are DeBERTa-v3: a single sequence is [CLS] ids [SEP]
+            cls, sep = self.tok.cls_token_id, self.tok.sep_token_id
+            batch = [[cls, *c, sep] for c in chunks[i : i + 16]]
             enc = self.tok.pad({"input_ids": batch}, return_tensors="pt")
             with self.torch.no_grad():
                 probs = self.model(**enc).logits.softmax(-1)[:, self.index]
