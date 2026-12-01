@@ -44,6 +44,12 @@ PER_TIER_THRESHOLDS: dict[Tier, float] = {
 DEFAULT_MODEL = "MoritzLaurer/deberta-v3-base-zeroshot-v2.0"
 LARGE_MODEL = "MoritzLaurer/deberta-v3-large-zeroshot-v2.0"
 MULTILINGUAL_MODEL = "MoritzLaurer/bge-m3-zeroshot-v2.0-c"
+# Pinned commits of the model repos, so the Hub cannot change the model under the service.
+REVISIONS = {
+    DEFAULT_MODEL: "8e7e5af5983a0ddb1a5b45a38b129ab69e2258e8",
+    LARGE_MODEL: "cf44676c28ba7312e5c5f8f8d2c22b3e0c9cdae2",
+    MULTILINGUAL_MODEL: "705510dfe0f35d223a4bf6f5d2695ec5fd162341",
+}
 
 
 def short_name(cat: str) -> str:
@@ -73,7 +79,7 @@ def load_classifier(model_id: str):  # type: ignore[no-untyped-def]
     """Build a HuggingFace zero-shot pipeline (CPU PyTorch)."""
     from transformers import pipeline
 
-    return pipeline("zero-shot-classification", model=model_id)
+    return pipeline("zero-shot-classification", model=model_id, revision=REVISIONS.get(model_id))
 
 
 def word_windows(text: str, max_words: int, overlap: int = WINDOW_OVERLAP_WORDS) -> list[str]:

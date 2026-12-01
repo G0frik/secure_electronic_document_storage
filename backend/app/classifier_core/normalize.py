@@ -24,8 +24,8 @@ TO_CYRILLIC: dict[str, str] = _T["to_cyrillic"]
 TABLES_META = _T["_meta"]
 
 # Default_Ignorable-ish characters used to split tokens invisibly
-_INVISIBLE = re.compile(r"[­͏؜ᅟᅠ឴឵᠋-᠏"
-                        r"​-‏‪-‮⁠-⁯ㅤ︀-️﻿]")
+_INVISIBLE = re.compile(r"[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f"
+                        r"\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff]")
 _TOKEN = re.compile(r"\S+")
 
 EVASION_REASONS = frozenset({"digit", "email", "mixed", "invisible", "separator"})

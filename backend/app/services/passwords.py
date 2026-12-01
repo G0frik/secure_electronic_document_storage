@@ -54,6 +54,7 @@ def needs_rehash(hashed: str) -> bool:
 
 def _is_pwned(plain: str) -> tuple[bool, int]:
     """Check HIBP k-anonymity API. Returns (is_pwned, count)."""
+    # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 - HIBP range API is keyed by SHA-1
     sha1 = hashlib.sha1(plain.encode("utf-8"), usedforsecurity=False).hexdigest().upper()
     prefix, suffix = sha1[:5], sha1[5:]
     try:
