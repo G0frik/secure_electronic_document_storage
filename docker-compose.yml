@@ -1,7 +1,7 @@
 services:
   # ── Reverse proxy (TLS termination) ──────────────────────────────
   nginx:
-    image: nginx:1.30.8-alpine  # OpenSSL >= 3.5: X25519MLKEM768
+    build: ./docker/nginx  # nginx 1.30.8-alpine + apk upgrade; OpenSSL >= 3.5: X25519MLKEM768
     ports:
       - "443:443"
       - "80:80"
