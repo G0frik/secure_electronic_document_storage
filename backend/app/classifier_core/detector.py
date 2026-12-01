@@ -6,10 +6,14 @@ model is downloaded from Hugging Face on first use (Prompt Guard 2 is gated: HF 
 
 from __future__ import annotations
 
-# name -> (HF model id, label that means injection)
+# name -> (HF model id, label that means injection, pinned commit of the model repo)
 DETECTORS = {
-    "pg2": ("meta-llama/Llama-Prompt-Guard-2-86M", "LABEL_1"),
-    "protectai": ("protectai/deberta-v3-base-prompt-injection-v2", "INJECTION"),
+    "pg2": ("meta-llama/Llama-Prompt-Guard-2-86M", "LABEL_1", "a8ded8e697ce7c355e395a0df51f94adb4a2fd27"),
+    "protectai": (
+        "protectai/deberta-v3-base-prompt-injection-v2",
+        "INJECTION",
+        "90c9989b1a342275dd0d1a95aad283c04e075671",
+    ),
 }
 WINDOW = 512
 OVERLAP = 64
@@ -26,9 +30,9 @@ class Detector:
         import torch
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-        self.model_id, label = DETECTORS[name]
-        self.tok = AutoTokenizer.from_pretrained(self.model_id)
-        self.model = AutoModelForSequenceClassification.from_pretrained(self.model_id).eval()
+        self.model_id, label, rev = DETECTORS[name]
+        self.tok = AutoTokenizer.from_pretrained(self.model_id, revision=rev)
+        self.model = AutoModelForSequenceClassification.from_pretrained(self.model_id, revision=rev).eval()
         self.index = self.model.config.label2id[label]
         self.torch = torch
 

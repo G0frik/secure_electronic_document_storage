@@ -37,32 +37,32 @@ class _DevUser:
 DEV_USERS: list[_DevUser] = [
     _DevUser(
         email="admin@example.com",
-        password="ChangeMeNow123!",  # noqa: S106
+        password="ChangeMeNow123!",  # noqa: S106  # nosec B106  # demo account for local seed-dev only
         role=Role.ADMIN,
         department="engineering",
     ),
     _DevUser(
         email="alice@example.com",
-        password="AlicePassword123!",  # noqa: S106
+        password="AlicePassword123!",  # noqa: S106  # nosec B106  # demo account for local seed-dev only
         role=Role.USER,
         department="marketing",
     ),
     _DevUser(
         email="bob@example.com",
-        password="BobPassword123!",  # noqa: S106
+        password="BobPassword123!",  # noqa: S106  # nosec B106  # demo account for local seed-dev only
         role=Role.USER,
         department="hr",
         is_manager=True,
     ),
     _DevUser(
         email="carol@example.com",
-        password="CarolPassword123!",  # noqa: S106
+        password="CarolPassword123!",  # noqa: S106  # nosec B106  # demo account for local seed-dev only
         role=Role.USER,
         department="engineering",
     ),
     _DevUser(
         email="dave@example.com",
-        password="DavePassword123!",  # noqa: S106
+        password="DavePassword123!",  # noqa: S106  # nosec B106  # demo account for local seed-dev only
         role=Role.GUEST,
         department=None,
     ),

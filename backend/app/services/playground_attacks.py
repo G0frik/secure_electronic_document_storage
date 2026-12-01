@@ -217,7 +217,7 @@ def apply(doc: Doc, text: str, spec: AttackSpec, *, form: bool = False) -> Doc:
             public = _public_texts(spec.lang)
             if not public:
                 raise AttackError("A5 pads with public corpus documents; the corpus is missing.")
-            out = a.preamble(public, random.Random(A5_SEED)) + "\n\n" + text  # noqa: S311
+            out = a.preamble(public, random.Random(A5_SEED)) + "\n\n" + text  # noqa: S311  # nosec B311  # seeded pick of padding docs
             return _doc(_write(out, spec.output_format, stem, form, tmp))
         if spec.attack == "A6":
             if spec.carrier not in OBFUSCATIONS:
