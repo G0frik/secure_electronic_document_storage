@@ -1,0 +1,4 @@
+# nginx 1.30.8 (OpenSSL >= 3.5 for X25519MLKEM768) with the Alpine fixes published since the
+# upstream image was built. Config and certificates are mounted by compose, not copied.
+FROM nginx:1.30.8-alpine
+RUN apk upgrade --no-cache
