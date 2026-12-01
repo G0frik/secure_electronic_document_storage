@@ -56,7 +56,7 @@ Set `CLASSIFIER_ENGINE=llm` and `LLM_MODEL` in `.env` and run a single-model `ll
 ## Development
 
 ```bash
-make test        # backend tests in the container (536)
+make test        # backend tests in the container (540)
 make coverage    # tests with a coverage report
 make lint        # ruff, mypy, eslint
 make migrate     # alembic upgrade head
@@ -65,6 +65,8 @@ make clean       # stop and delete volumes
 ```
 
 CI runs lint and tests for both halves, gitleaks over the full history, and a fresh-clone start of the whole stack. Install git hooks with `pre-commit install`.
+
+[security/openvex.json](security/openvex.json) lists scanner findings that do not apply to this service, each with the reason (OpenVEX); pass it to Trivy with `trivy image --vex security/openvex.json …`.
 
 ```
 backend/app/        Flask API, services (policy.py is the decision point), classifier_core, Celery tasks

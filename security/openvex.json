@@ -1,0 +1,79 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/G0frik/secure_electronic_document_storage/security/openvex.json",
+  "author": "secure_electronic_document_storage maintainers",
+  "timestamp": "2026-12-01T19:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CVE-2025-47273"
+      },
+      "products": [
+        {
+          "@id": "pkg:pypi/setuptools@70.3.0"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Reported from pip's vendored bill of materials: pip ships only setuptools' pkg_resources. setuptools.package_index (the vulnerable PackageIndex) is not in the image; the installed setuptools is 84.2.1.",
+      "timestamp": "2026-12-01T19:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-4372"
+      },
+      "products": [
+        {
+          "@id": "pkg:pypi/transformers@4.57.6"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "The exploit needs an attacker-controlled config.json. The service loads only four fixed Hugging Face repositories at pinned commit hashes (zero_shot.REVISIONS, detector.DETECTORS); their config cannot change.",
+      "timestamp": "2026-12-01T19:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-5241"
+      },
+      "products": [
+        {
+          "@id": "pkg:pypi/transformers@4.57.6"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "LightGlue model loading path; the service loads only sequence-classification models (DeBERTa-v3, bge-m3).",
+      "timestamp": "2026-12-01T19:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-80047"
+      },
+      "products": [
+        {
+          "@id": "pkg:pypi/transformers@4.57.6"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "GenerativePreTrainedModel.load_custom_generate() is never called; no text generation runs in transformers.",
+      "timestamp": "2026-12-01T19:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-9856"
+      },
+      "products": [
+        {
+          "@id": "pkg:pypi/transformers@4.57.6"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "save_pretrained() of tokenizers/processors is never called; models are only loaded.",
+      "timestamp": "2026-12-01T19:00:00Z"
+    }
+  ]
+}
