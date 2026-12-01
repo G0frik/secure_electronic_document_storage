@@ -47,7 +47,7 @@ def get_csrf_token():  # type: ignore[no-untyped-def]
         token,
         httponly=False,  # SPA reads it back via JS
         samesite="Lax",
-        secure=not settings.is_development,
+        secure=True,  # the stack is HTTPS-only in every mode, like the session cookie
         path="/",
     )
     return response
