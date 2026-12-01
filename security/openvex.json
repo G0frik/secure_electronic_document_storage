@@ -2,8 +2,8 @@
   "@context": "https://openvex.dev/ns/v0.2.0",
   "@id": "https://github.com/G0frik/secure_electronic_document_storage/security/openvex.json",
   "author": "secure_electronic_document_storage maintainers",
-  "timestamp": "2026-12-01T19:00:00Z",
-  "version": 1,
+  "timestamp": "2026-12-01T20:00:00Z",
+  "version": 2,
   "statements": [
     {
       "vulnerability": {
@@ -74,6 +74,34 @@
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "save_pretrained() of tokenizers/processors is never called; models are only loaded.",
       "timestamp": "2026-12-01T19:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-1839"
+      },
+      "products": [
+        {
+          "@id": "pkg:pypi/transformers@4.57.6"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Trainer._load_rng_state() (training checkpoints) is never called; the service only runs inference.",
+      "timestamp": "2026-12-01T20:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2025-14929"
+      },
+      "products": [
+        {
+          "@id": "pkg:pypi/transformers@4.57.6"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The X-CLIP checkpoint conversion script is never run; no checkpoints are converted.",
+      "timestamp": "2026-12-01T20:00:00Z"
     }
   ]
 }
