@@ -45,12 +45,11 @@ dependencies = [
 
     # --- Phase 4: classifier ---
     # PyTorch CPU build (the +cpu wheel index is added in the Dockerfile to
-    # avoid pulling a multi-GB CUDA wheel). Versions pinned to match the
-    # standalone classify_sensitivity.py development environment.
-    "torch==2.4.1",
-    "transformers==4.45.2",
+    # avoid pulling a multi-GB CUDA wheel). Pinned: an upgrade has to give the
+    # same tiers as the previous version on a fixed document set before it lands.
+    "torch==2.15.0",
+    "transformers==4.57.6",
     "sentencepiece==0.2.1",
-    "accelerate==0.34.2",
     # Text extraction
     "pdfplumber==0.11.10",
     "python-docx==1.2.0",

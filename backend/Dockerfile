@@ -31,7 +31,7 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PATH=/opt/venv/bin:$PATH \
     HF_HOME=/cache/huggingface \
-    TRANSFORMERS_CACHE=/cache/huggingface \
+    HF_HUB_CACHE=/cache/huggingface \
     XDG_CACHE_HOME=/cache
 
 # `fonts-dejavu-core` for Cyrillic PDF renderings; nothing else is needed at runtime.

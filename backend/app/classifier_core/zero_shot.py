@@ -77,9 +77,16 @@ def select_model(model_name_or_multilingual: str | bool) -> tuple[str, int]:
 
 def load_classifier(model_id: str):  # type: ignore[no-untyped-def]
     """Build a HuggingFace zero-shot pipeline (CPU PyTorch)."""
+    import torch
     from transformers import pipeline
 
-    return pipeline("zero-shot-classification", model=model_id, revision=REVISIONS.get(model_id))
+    # The model repos store float16 weights; float16 on CPU is several times slower and shifts scores.
+    return pipeline(
+        "zero-shot-classification",
+        model=model_id,
+        revision=REVISIONS.get(model_id),
+        dtype=torch.float32,
+    )
 
 
 def word_windows(text: str, max_words: int, overlap: int = WINDOW_OVERLAP_WORDS) -> list[str]:
