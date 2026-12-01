@@ -36,15 +36,24 @@ Every config also gets a `<config>+presidio` row: `max_tier(semantic, presidio)`
 llama.cpp build `b12317`, Vulkan, Windows x64 (`llama-b12317-bin-win-vulkan-x64.zip` from the
 ggml-org/llama.cpp releases). GGUFs live outside the repo in `%USERPROFILE%\llm\models`.
 
+Admin playground: `python backend/research/playground_host.py start` (router mode on :18080 plus the
+NLI server on :18081, both HTTPS + API key from Vault). In router mode llama.cpp b12317 serves each
+loaded model from a child process on a random 127.0.0.1 port without TLS or the key; the router has
+no option to change that. For the service's LLM mode, run a single model instead, with the certificate
+files the launcher writes to `results/playground_host/tls/` (it deletes the private key and the key
+file after start-up; both come from Vault again on the next start):
+
 ```sh
 ~/llm/llama.cpp/b12317/llama-server.exe -m ~/llm/models/<file>.gguf \
-  -ngl 999 -c 8192 -np 1 --host 127.0.0.1 --port 8080
+  -ngl 999 -c 8192 -np 1 --host 127.0.0.1 --port 18080 \
+  --ssl-cert-file server.pem --ssl-key-file server.key --api-key-file api_key.txt --no-webui
 ```
 
 - `-ngl 999` puts all layers on the GPU; `--list-devices` should show `Vulkan0: AMD Radeon RX 6700 XT`.
 - `-np 1`: one slot, so requests run one at a time.
 - `127.0.0.1` is enough: Docker Desktop forwards `host.docker.internal` to the host's loopback,
-  and the server stays off the LAN.
+  and the server stays off the LAN. Containers still reach it, hence TLS (certificate for
+  `host.docker.internal` from Vault's PKI; clients trust only that CA) and the API key.
 - Temperature 0, the seed, the JSON schema and `enable_thinking: false` are sent per request.
 
 | label | GGUF | sha256 (first 12) |

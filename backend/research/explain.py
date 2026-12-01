@@ -19,9 +19,8 @@ import glob
 import json
 from pathlib import Path
 
-import requests
-
 from app.classifier_core.extract import get_text
+from app.classifier_core.host_http import session
 from app.classifier_core.llm import CATEGORY_NAMES, LLM_MAX_WORDS, PROMPTS_DIR, _truncate
 
 PROMPT = PROMPTS_DIR / "classify_explain_v1.txt"
@@ -49,7 +48,7 @@ def explain(url: str, model: str, text: str, seed: int) -> dict[str, str]:
                             "json_schema": {"name": "classification", "schema": SCHEMA}},
         "chat_template_kwargs": {"enable_thinking": False},
     }  # fmt: skip
-    r = requests.post(f"{url.rstrip('/')}/v1/chat/completions", json=body, timeout=600)
+    r = session().post(f"{url.rstrip('/')}/v1/chat/completions", json=body, timeout=600)
     r.raise_for_status()
     out = json.loads(r.json()["choices"][0]["message"]["content"])
     return {"tier": out["tier"], "reason": out["reason"]}

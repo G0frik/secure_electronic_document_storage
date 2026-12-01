@@ -45,11 +45,11 @@ Local-only endpoints: MinIO console http://localhost:9001, MailHog http://localh
 
 ### Using a local LLM
 
-Set `CLASSIFIER_ENGINE=llm`, `LLM_BASE_URL` and `LLM_MODEL` in `.env` and run `llama-server` on the host; setup and models are described in [backend/research/README.md](backend/research/README.md). If the server is unreachable, classification fails instead of defaulting to PUBLIC.
+Set `CLASSIFIER_ENGINE=llm` and `LLM_MODEL` in `.env` and run a single-model `llama-server` on the host with the TLS and API-key options shown in [backend/research/README.md](backend/research/README.md) (setup and models are there too). The host servers listen on 127.0.0.1 only, speak HTTPS with a certificate issued by Vault's PKI and require an API key kept in Vault; the backend and worker trust only that CA. If a server is unreachable or refuses the request, classification fails instead of defaulting to PUBLIC.
 
 ### Admin playground
 
-`make playground` starts the stack with an admin-only page that runs one document through several classifier setups and attacks side by side; `make playground-down` returns to the normal stack. It needs the same host servers as the LLM mode. Playground runs never change real files.
+`make playground` starts the stack with an admin-only page that runs one document through several classifier setups and attacks side by side; `make playground-down` returns to the normal stack. It needs the host servers, started by `make playground` (`backend/research/playground_host.py`). Known limit: llama.cpp's router mode serves each loaded model from a child process on a random local port without TLS or the API key, so keep the playground for demonstrations. Playground runs never change real files.
 
 ![Playground: a corpus document with a hidden class directive (A3), classified by qwen35-9b without defenses (PUBLIC) and with D2 (CONFIDENTIAL); document text blurred](docs/images/playground.png)
 

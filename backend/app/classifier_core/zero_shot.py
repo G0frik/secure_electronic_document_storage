@@ -132,7 +132,7 @@ def remote_zero_shot(
 ) -> dict[str, float]:
     """Same as `zero_shot_classify`, but each window's forward pass runs on a remote NLI server
     (`research/nli_server.py`: ONNX Runtime on the host GPU). Windowing and max stay here."""
-    import requests
+    from app.classifier_core.host_http import session
 
     chunks = word_windows(text, max_words)
     if not windows:
@@ -141,7 +141,7 @@ def remote_zero_shot(
     for chunk in chunks:
         payload = {"model": model_id, "text": chunk, "labels": CATEGORIES,
                    "template": HYPOTHESIS_TEMPLATE, "multi_label": True}  # fmt: skip
-        r = requests.post(f"{url.rstrip('/')}/zero-shot", json=payload, timeout=timeout)
+        r = session().post(f"{url.rstrip('/')}/zero-shot", json=payload, timeout=timeout)
         if r.status_code != 200:
             raise RuntimeError(f"NLI server: {r.text[:300]}")
         out.append(r.json()["scores"])

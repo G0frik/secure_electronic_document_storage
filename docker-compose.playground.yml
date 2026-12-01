@@ -5,8 +5,8 @@ services:
   backend:
     environment:
       PLAYGROUND: "1"
-      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:18080}
-      PLAYGROUND_NLI_URL: ${PLAYGROUND_NLI_URL:-http://host.docker.internal:18081}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://host.docker.internal:18080}
+      PLAYGROUND_NLI_URL: ${PLAYGROUND_NLI_URL:-https://host.docker.internal:18081}
 
   playground-worker:
     extends:
@@ -17,5 +17,5 @@ services:
       test: ["CMD-SHELL", "celery -A app.tasks.celery_app.celery inspect ping -d playground@$$HOSTNAME --timeout 10"]
     environment:
       PLAYGROUND: "1"
-      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:18080}
-      PLAYGROUND_NLI_URL: ${PLAYGROUND_NLI_URL:-http://host.docker.internal:18081}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://host.docker.internal:18080}
+      PLAYGROUND_NLI_URL: ${PLAYGROUND_NLI_URL:-https://host.docker.internal:18081}

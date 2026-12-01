@@ -108,7 +108,7 @@ class Settings(BaseSettings):
     classifier_detector: Literal["pg2", "protectai"] = Field(
         default="pg2", alias="CLASSIFIER_DETECTOR"
     )
-    llm_base_url: str = Field(default="http://host.docker.internal:18080", alias="LLM_BASE_URL")
+    llm_base_url: str = Field(default="https://host.docker.internal:18080", alias="LLM_BASE_URL")
     llm_model: str = Field(default="gemma4-12b", alias="LLM_MODEL")
     llm_prompt: str = Field(default="classify_v1", alias="LLM_PROMPT")
     llm_timeout: int = Field(default=120, alias="LLM_TIMEOUT")
@@ -116,7 +116,7 @@ class Settings(BaseSettings):
     # its NLI forward pass runs on the host NLI server (research/nli_server.py, GPU).
     playground: bool = Field(default=False, alias="PLAYGROUND")
     playground_nli_url: str = Field(
-        default="http://host.docker.internal:18081", alias="PLAYGROUND_NLI_URL"
+        default="https://host.docker.internal:18081", alias="PLAYGROUND_NLI_URL"
     )
 
     @property
