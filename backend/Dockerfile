@@ -12,7 +12,7 @@ WORKDIR /app
 
 # System deps. `libpq-dev` for psycopg, `curl` for healthcheck, `git` so HF
 # can pull repos when needed, `fonts-dejavu-core` for Cyrillic PDF renderings.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
         build-essential \
         curl \
         fonts-dejavu-core \
@@ -23,7 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Install Python deps first for layer caching. We add the PyTorch CPU wheel
 # index so torch installs as +cpu (a few hundred MB instead of multi-GB CUDA).
 COPY pyproject.toml /app/
-RUN pip install --upgrade pip && \
+RUN pip install --upgrade pip setuptools && \
     pip install --extra-index-url https://download.pytorch.org/whl/cpu \
         -e ".[dev,research]"
 
@@ -33,10 +33,13 @@ RUN python -m spacy download en_core_web_lg
 
 # Cache directory for HuggingFace model downloads; mounted as a Docker volume
 # in compose so model pulls persist across container restarts.
-RUN mkdir -p /cache/huggingface
+# The service runs as an unprivileged user that owns only this cache.
+RUN useradd --create-home --uid 10001 app && mkdir -p /cache/huggingface && chown -R app:app /cache
 
 # Copy the rest of the app
 COPY . /app
+
+USER app
 
 EXPOSE 8000
 
