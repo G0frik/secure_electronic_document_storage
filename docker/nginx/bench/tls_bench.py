@@ -19,7 +19,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-SERVER_IMAGE = "nginx:1.28-alpine"
+SERVER_IMAGE = "nginx:1.30.8-alpine"  # same nginx as docker/nginx/Dockerfile
 CLIENT_IMAGE = "alpine:3.22"  # OpenSSL 3.5, curl 8.14
 GROUPS = ["X25519", "X25519MLKEM768", "MLKEM768"]
 NET, SERVER, CERTS = "pqtls-bench", "pqtls-bench-server", "pqtls-bench-certs"

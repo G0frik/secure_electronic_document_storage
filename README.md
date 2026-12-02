@@ -14,7 +14,7 @@ A web service for storing documents in which access depends on content. Every up
 - **Sharing.** User and folder shares; external links store only a token hash, expire, and re-check the current version's tier on every download.
 - **Encryption.** AES-256-GCM with a per-file data key wrapped by a KEK from HashiCorp Vault; plaintext never touches disk.
 - **Accounts.** Argon2id, minimum 15 characters, Have I Been Pwned check, optional TOTP with recovery codes, server-side sessions in Redis, CSRF protection, rate-limited login.
-- **TLS.** nginx 1.28 with OpenSSL 3.5 prefers the hybrid post-quantum group X25519MLKEM768 and falls back to X25519.
+- **TLS.** nginx 1.30 with OpenSSL 3.5 prefers the hybrid post-quantum group X25519MLKEM768 and falls back to X25519.
 - **Audit.** Every policy decision and file action is logged; events are also written as ECS JSON lines for a SIEM ([docs/siem](docs/siem) has Filebeat and Wazuh configs).
 
 ## Run
