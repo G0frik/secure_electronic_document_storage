@@ -79,7 +79,7 @@ dev = [
     "ruff==0.17.4",
     "mypy==1.11.2",
     "types-redis==4.6.0.20241004",
-    "types-requests==2.33.0.20261006",
+    "types-requests==2.33.0.20261030",
 ]
 
 [build-system]
