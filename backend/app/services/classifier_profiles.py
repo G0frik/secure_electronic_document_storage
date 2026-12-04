@@ -24,6 +24,7 @@ import requests
 from sqlalchemy import func, select, update
 
 from app.classifier_core import zero_shot
+from app.classifier_core.extract import EXTRACTORS
 from app.classifier_core.host_http import session
 from app.config import settings
 from app.extensions import db
@@ -289,7 +290,9 @@ def _audit_meta(profile: ClassifierProfile) -> dict[str, Any]:
 
 
 def reclassify_all(actor: User) -> int:
-    """Queue every live file whose latest classification is not already pending."""
+    """Queue every live file with a text extractor. A file whose latest row is still pending
+    gets no new row, only its task again: a lost task (worker restart, purged queue) would
+    otherwise leave it pending for good, and a duplicate task returns a decided row untouched."""
     from app.tasks.classification import classify_file
 
     latest = (select(Classification.file_id, func.max(Classification.version).label("v"))
@@ -301,19 +304,23 @@ def reclassify_all(actor: User) -> int:
         .where(Classification.status.in_((ClassificationStatus.PENDING,
                                           ClassificationStatus.RUNNING)))
     ))  # fmt: skip
-    ids = [i for i in db.session.scalars(select(File.id).where(File.deleted_at.is_(None)))
-           if i not in busy]  # fmt: skip
+    live = db.session.execute(select(File.id, File.original_filename)
+                              .where(File.deleted_at.is_(None))).all()  # fmt: skip
+    # a file with no text extractor (.exe, .png) would only fail again
+    unsupported = {i for i, name in live if Path(name).suffix.lower() not in EXTRACTORS}
+    ids = [i for i, _ in live if i not in busy and i not in unsupported]
     for file_id in ids:
         classification.request_reclassification(file_id)
     profile = active()
     audit.record("classifier.reclassify_all", actor=actor, target_type="classifier_profile",
                  target_id=profile.id if profile else None,
-                 metadata={"queued": len(ids), "skipped_pending": len(busy),
+                 metadata={"queued": len(ids), "requeued_pending": len(busy),
+                           "skipped_unsupported": len(unsupported),
                            "profile_version": profile.version if profile else None},
                  severity=AuditSeverity.WARNING)  # fmt: skip
-    for file_id in ids:
+    for file_id in [*ids, *busy]:
         classify_file.delay(str(file_id))
-    return len(ids)
+    return len(ids) + len(busy)
 
 
 def pending_count() -> int:
