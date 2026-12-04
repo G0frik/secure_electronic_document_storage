@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import AdminTierOverridesPage from "@/pages/AdminTierOverridesPage";
+import AdminClassifierPage from "@/pages/admin/AdminClassifierPage";
 import AdminDepartmentsPage from "@/pages/admin/AdminDepartmentsPage";
 import AdminEventsPage from "@/pages/admin/AdminEventsPage";
 import AdminGroupsPage from "@/pages/admin/AdminGroupsPage";
@@ -122,6 +123,16 @@ export default function App() {
           <AdminRoute>
             <AppShell>
               <AdminPoliciesPage />
+            </AppShell>
+          </AdminRoute>
+        }
+      />
+      <Route
+        path="/admin/classifier"
+        element={
+          <AdminRoute>
+            <AppShell>
+              <AdminClassifierPage />
             </AppShell>
           </AdminRoute>
         }
