@@ -12,6 +12,7 @@ const NAV = [
   { to: "/admin/departments", label: "Departments" },
   { to: "/admin/groups", label: "Groups" },
   { to: "/admin/policies", label: "Policies" },
+  { to: "/admin/classifier", label: "Classifier" },
   { to: "/admin/overrides", label: "Tier overrides" },
   { to: "/admin/events", label: "Events / SIEM" },
 ];
