@@ -329,3 +329,31 @@ def test_reclassify_all_skips_pending_files(client, db_session, logged_in_admin,
     delay.assert_called_once_with(str(done))
     rows = db_session.scalars(select(Classification).where(Classification.file_id == pending)).all()
     assert len(rows) == 1
+
+
+def test_failed_reclassification_keeps_the_previous_decision(client, db_session, logged_in_admin,
+                                                             csrf_token) -> None:
+    file_id = _classified(client, db_session, csrf_token, Tier.CONFIDENTIAL)
+    classification_service.request_reclassification(file_id)
+
+    def down(text):  # type: ignore[no-untyped-def]
+        raise RuntimeError("LLM server unreachable")
+
+    row = classification_service.run_classification(file_id, classifier_fn=down)
+    assert row.status == ClassificationStatus.COMPLETED  # the owner keeps access
+    assert row.final_tier == ClassificationTier.CONFIDENTIAL
+    assert row.classifier_config["reclassify_failed"]["kept_from_version"] == 1
+    events = db_session.scalars(select(AuditLog).where(
+        AuditLog.action_type == "classification.reclassify_failed")).all()
+    assert len(events) == 1
+
+
+def test_failed_first_classification_still_fails_closed(client, db_session, logged_in_admin,
+                                                        csrf_token) -> None:
+    file_id = _upload(client, csrf_token)
+
+    def down(text):  # type: ignore[no-untyped-def]
+        raise RuntimeError("LLM server unreachable")
+
+    row = classification_service.run_classification(file_id, classifier_fn=down)
+    assert row.status == ClassificationStatus.FAILED and row.final_tier is None

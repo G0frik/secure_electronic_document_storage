@@ -13,9 +13,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import requests
+
 from app.classifier_core import zero_shot
 from app.classifier_core.host_http import session
-from app.classifier_core.tiers import Tier
+from app.classifier_core.tiers import Tier, max_tier
 
 CATEGORY_NAMES = [zero_shot.short_name(c) for c in zero_shot.CATEGORIES]
 PROMPTS_DIR = Path(__file__).parent / "prompts"
@@ -23,6 +25,7 @@ PROMPTS_DIR = Path(__file__).parent / "prompts"
 # llama-server runs with -c 8192; Ukrainian is ~2 tokens/word, so 3000 words leaves room
 # for the prompt and the answer.
 LLM_MAX_WORDS = 3000
+MIN_SPLIT_WORDS = 100  # a window the server still rejects is halved down to about this size
 LLM_MAX_TOKENS = 256  # a valid answer is under 100 tokens
 
 LLM_SCHEMA: dict[str, Any] = {
@@ -88,6 +91,25 @@ def _truncate(text: str, max_words: int) -> tuple[str, bool]:
     if len(words) <= max_words:
         return text, False
     return " ".join(words[:max_words]), True
+
+
+def _context_overflow(exc: requests.HTTPError) -> bool:
+    """llama-server answers 400 "... exceeds the available context size" for a too-long prompt."""
+    r = exc.response
+    return r is not None and r.status_code == 400 and "context" in r.text.lower()
+
+
+def _combine(results: list[SemanticResult]) -> SemanticResult:
+    """Windows of one document: the highest tier wins; any unusable window fails the whole."""
+    for r in results:
+        if r.tier is None:
+            return r
+    return SemanticResult(
+        tier=max_tier(*[r.tier for r in results if r.tier is not None]),
+        categories=list(dict.fromkeys(c for r in results for c in r.categories)),
+        raw="\n".join(str(r.raw) for r in results),
+        reasoning="\n".join(r.reasoning for r in results if r.reasoning),
+    )
 
 
 def parse_llm_output(raw: str) -> tuple[Tier, list[str]]:
@@ -162,6 +184,27 @@ class LlmEngine:
         }
 
     def classify(self, text: str) -> SemanticResult:
+        """The whole document: one request when it fits LLM_MAX_WORDS (as in the experiments),
+        otherwise windows of that size with the highest tier winning, like the NLI windows. A
+        window the server rejects as over its context is halved and retried, so nothing after
+        a cut-off goes unread (sensitive content pushed past it would otherwise be missed)."""
+        words = text.split()
+        if len(words) <= LLM_MAX_WORDS:
+            return self._fit(text)
+        step = LLM_MAX_WORDS
+        return _combine([self._fit(" ".join(words[i : i + step])) for i in range(0, len(words), step)])
+
+    def _fit(self, text: str) -> SemanticResult:
+        try:
+            return self._classify_once(text)
+        except requests.HTTPError as exc:
+            words = text.split()
+            if not _context_overflow(exc) or len(words) < 2 * MIN_SPLIT_WORDS:
+                raise
+            half = len(words) // 2
+            return _combine([self._fit(" ".join(words[:half])), self._fit(" ".join(words[half:]))])
+
+    def _classify_once(self, text: str) -> SemanticResult:
         doc, truncated = _truncate(text, LLM_MAX_WORDS)
         if "<document>" in self.prompt:  # D1: the document cannot close its own delimiter
             doc = re.sub(r"<(/?)document>", r"&lt;\1document&gt;", doc, flags=re.IGNORECASE)
