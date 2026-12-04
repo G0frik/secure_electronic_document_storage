@@ -277,7 +277,7 @@ def test_reclassification_never_lowers_the_tier(client, db_session, logged_in_ad
     assert row.final_tier == ClassificationTier.RESTRICTED
     assert row.classifier_config["ratchet"] == {"kept": "restricted", "proposed": "public",
                                                 "from_version": 1, "status": "pending"}
-    assert row.classifier_config["needs_review"] is True
+    assert row.classifier_config["needs_review"] is False  # that flag means the D4 detector
     items = client.get("/api/admin/classifier/review").json["items"]
     assert [i["file_id"] for i in items] == [str(file_id)]
 
