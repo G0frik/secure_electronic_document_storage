@@ -320,15 +320,32 @@ def test_new_content_is_not_ratcheted(client, db_session, logged_in_admin, csrf_
     assert row.final_tier == ClassificationTier.PUBLIC
 
 
-def test_reclassify_all_skips_pending_files(client, db_session, logged_in_admin, csrf_token) -> None:
+def test_reclassify_all_requeues_pending_files_without_a_new_row(client, db_session,
+                                                                logged_in_admin, csrf_token) -> None:
     done = _classified(client, db_session, csrf_token, Tier.INTERNAL)
-    pending = _upload(client, csrf_token, "b.txt")
+    pending = _upload(client, csrf_token, "b.txt")  # its task may have been lost
+    with patch("app.tasks.classification.classify_file.delay") as delay:
+        r = client.post("/api/admin/classifier/reclassify-all", headers=_h(csrf_token))
+    assert r.status_code == 202 and r.json == {"queued": 2}
+    assert sorted(c.args[0] for c in delay.call_args_list) == sorted([str(done), str(pending)])
+    rows = db_session.scalars(select(Classification).where(Classification.file_id == pending)).all()
+    assert len(rows) == 1
+
+
+def test_reclassify_all_skips_unsupported_files(client, db_session, logged_in_admin,
+                                                csrf_token) -> None:
+    done = _classified(client, db_session, csrf_token, Tier.INTERNAL)
+    exe = _upload(client, csrf_token, "tool.exe", b"MZ not a document")
+    row = db_session.scalars(select(Classification).where(Classification.file_id == exe)).one()
+    row.status = ClassificationStatus.FAILED
+    db_session.commit()
     with patch("app.tasks.classification.classify_file.delay") as delay:
         r = client.post("/api/admin/classifier/reclassify-all", headers=_h(csrf_token))
     assert r.status_code == 202 and r.json == {"queued": 1}
     delay.assert_called_once_with(str(done))
-    rows = db_session.scalars(select(Classification).where(Classification.file_id == pending)).all()
-    assert len(rows) == 1
+    event = db_session.scalars(select(AuditLog).where(
+        AuditLog.action_type == "classifier.reclassify_all")).one()
+    assert event.event_metadata["skipped_unsupported"] == 1
 
 
 def test_failed_reclassification_keeps_the_previous_decision(client, db_session, logged_in_admin,
