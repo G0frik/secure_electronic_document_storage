@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from flask import Flask
 
+from app.api.admin_classifier import bp as admin_classifier_bp
 from app.api.admin_departments import bp as admin_departments_bp
 from app.api.admin_events import bp as admin_events_bp
-from app.api.admin_classifier import bp as admin_classifier_bp
 from app.api.admin_files import bp as admin_files_bp
 from app.api.admin_groups import bp as admin_groups_bp
 from app.api.admin_policies import bp as admin_policies_bp
