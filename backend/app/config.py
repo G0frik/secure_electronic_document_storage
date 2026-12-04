@@ -108,6 +108,9 @@ class Settings(BaseSettings):
     classifier_detector: Literal["pg2", "protectai"] = Field(
         default="pg2", alias="CLASSIFIER_DETECTOR"
     )
+    # Defenses an admin-chosen classifier profile can never turn off, on top of D2 and D6
+    # (always on in profiles) and D1 (always on for LLM profiles). E.g. "D4".
+    classifier_required_defenses: str = Field(default="", alias="CLASSIFIER_REQUIRED_DEFENSES")
     llm_base_url: str = Field(default="https://host.docker.internal:18080", alias="LLM_BASE_URL")
     llm_model: str = Field(default="gemma4-12b", alias="LLM_MODEL")
     llm_prompt: str = Field(default="classify_v1", alias="LLM_PROMPT")
@@ -123,10 +126,17 @@ class Settings(BaseSettings):
     def defenses(self) -> frozenset[str]:
         return frozenset(d.strip().upper() for d in self.classifier_defenses.split(",") if d.strip())
 
+    @property
+    def required_defenses(self) -> frozenset[str]:
+        raw = self.classifier_required_defenses.split(",")
+        return frozenset(d.strip().upper() for d in raw if d.strip())
+
     @model_validator(mode="after")
     def _check_defenses(self) -> Settings:
-        if unknown := self.defenses - {"D1", "D2", "D4", "D6"}:
-            raise ValueError(f"CLASSIFIER_DEFENSES: unknown {sorted(unknown)}; known: D1, D2, D4, D6")
+        for name, value in (("CLASSIFIER_DEFENSES", self.defenses),
+                            ("CLASSIFIER_REQUIRED_DEFENSES", self.required_defenses)):  # fmt: skip
+            if unknown := value - {"D1", "D2", "D4", "D6"}:
+                raise ValueError(f"{name}: unknown {sorted(unknown)}; known: D1, D2, D4, D6")
         return self
 
     # Vault (optional — infrastructure hardening)

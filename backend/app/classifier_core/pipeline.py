@@ -77,6 +77,8 @@ class ClassifierConfig:
     llm_model: str = ""
     llm_prompt: str = "classify_v1"  # prompt file name; ignored when llm_prompt_text is set
     llm_prompt_text: str | None = None
+    # D1 with an edited policy (classifier profiles): the hardened wrapper stays fixed
+    hardened_policy: str | None = None
     seed: int = 42
     temperature: float = 0.0
     top_p: float | None = None
@@ -104,7 +106,7 @@ class ClassifierConfig:
 
     def prompt_name(self) -> str:
         if "D1" in self.defenses:
-            return "classify_hardened_v1"
+            return "classify_hardened_v1" if self.hardened_policy is None else "hardened_policy"
         return "custom" if self.llm_prompt_text is not None else self.llm_prompt
 
 
@@ -149,17 +151,23 @@ def _ensure_presidio() -> Any:
 
 def _ensure_llm(cfg: ClassifierConfig) -> Any:
     global _llm_engine, _llm_key
-    key = (cfg.llm_base_url, cfg.llm_model, cfg.prompt_name(), cfg.llm_prompt_text, cfg.seed,
-           cfg.temperature, cfg.top_p, cfg.max_tokens, cfg.thinking, cfg.llm_timeout)  # fmt: skip
+    key = (cfg.llm_base_url, cfg.llm_model, cfg.prompt_name(), cfg.llm_prompt_text,
+           cfg.hardened_policy, cfg.seed, cfg.temperature, cfg.top_p, cfg.max_tokens, cfg.thinking,
+           cfg.llm_timeout)  # fmt: skip
     if _llm_engine is None or _llm_key != key:
-        from app.classifier_core.llm import LlmEngine
+        from app.classifier_core.llm import LlmEngine, hardened_prompt
+
+        if "D1" in cfg.defenses:
+            prompt_text = None if cfg.hardened_policy is None else hardened_prompt(cfg.hardened_policy)
+        else:
+            prompt_text = cfg.llm_prompt_text
 
         _llm_engine = LlmEngine(
             cfg.llm_base_url, cfg.llm_model, cfg.prompt_name(), seed=cfg.seed,
             timeout=cfg.llm_timeout, max_tokens=cfg.max_tokens,
             template_kwargs={"enable_thinking": cfg.thinking}, temperature=cfg.temperature,
             top_p=cfg.top_p,
-            prompt_text=None if "D1" in cfg.defenses else cfg.llm_prompt_text,
+            prompt_text=prompt_text,
         )  # fmt: skip
         _llm_key = key
     return _llm_engine
@@ -284,6 +292,8 @@ def classifier_config(cfg: ClassifierConfig | None = None) -> dict[str, Any]:
         engine = {"engine": "llm", "model": cfg.llm_model, "prompt": cfg.prompt_name()}
         if engine["prompt"] == "custom" and cfg.llm_prompt_text is not None:
             engine["prompt_sha256"] = hashlib.sha256(cfg.llm_prompt_text.encode()).hexdigest()[:12]
+        if engine["prompt"] == "hardened_policy" and cfg.hardened_policy is not None:
+            engine["policy_sha256"] = hashlib.sha256(cfg.hardened_policy.encode()).hexdigest()[:12]
         defaults = ClassifierConfig()
         for name in ("seed", "temperature", "top_p", "max_tokens", "thinking"):
             if getattr(cfg, name) != getattr(defaults, name):  # stored only when changed

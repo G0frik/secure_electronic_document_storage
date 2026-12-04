@@ -6,6 +6,7 @@ from flask import Flask
 
 from app.api.admin_departments import bp as admin_departments_bp
 from app.api.admin_events import bp as admin_events_bp
+from app.api.admin_classifier import bp as admin_classifier_bp
 from app.api.admin_files import bp as admin_files_bp
 from app.api.admin_groups import bp as admin_groups_bp
 from app.api.admin_policies import bp as admin_policies_bp
@@ -45,6 +46,7 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(admin_departments_bp)
     app.register_blueprint(admin_groups_bp)
     app.register_blueprint(admin_files_bp)
+    app.register_blueprint(admin_classifier_bp)
     if settings.playground:  # admin playground exists only in playground mode
         from app.api.admin_playground import bp as admin_playground_bp
 

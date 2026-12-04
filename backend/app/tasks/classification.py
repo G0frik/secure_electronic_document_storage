@@ -28,3 +28,14 @@ def classify_file(file_id: str) -> str:
 
         record = classification.run_classification(uuid.UUID(file_id))
         return record.status.value
+
+
+@celery.task(name="classifier.canary", queue="classification")
+def run_canary(profile_id: str) -> str:
+    """Classify the built-in canary documents with a classifier profile (admin check before
+    activation). Same queue as files, so it uses the worker's models."""
+    app = create_app()
+    with app.app_context():
+        from app.services import classifier_profiles
+
+        return classifier_profiles.run_canary(uuid.UUID(profile_id))
