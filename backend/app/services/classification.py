@@ -172,13 +172,13 @@ def run_classification(
                                  "name": profile.name}  # fmt: skip
         final = result.final_tier.value
         previous = _previous_decision(record) if trigger == "reclassify" else None
-        ratchet = previous is not None and tier_rank(previous.final_tier.value) > tier_rank(final)
-        if ratchet:  # a reclassification never lowers the tier by itself
-            assert previous is not None and previous.final_tier is not None
-            config["ratchet"] = {"kept": previous.final_tier.value, "proposed": final,
+        kept = previous.final_tier.value if previous and previous.final_tier else None
+        ratchet = kept is not None and tier_rank(kept) > tier_rank(final)
+        if ratchet and previous is not None and kept is not None:
+            # a reclassification never lowers the tier by itself
+            config["ratchet"] = {"kept": kept, "proposed": final,
                                  "from_version": previous.version, "status": "pending"}  # fmt: skip
-            config["needs_review"] = True
-            final = previous.final_tier.value
+            final = kept
 
         # 3. Persist result.
         record.final_tier = ClassificationTier(final)

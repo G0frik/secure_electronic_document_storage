@@ -128,6 +128,13 @@ export default function ClassificationDetailsDrawer({
           <span className={TIER_CLASS[finalTier]}>{TIER_LABEL[finalTier]}</span>
         </div>
 
+        {config?.ratchet?.status === "pending" && (
+          <div role="status" style={{ fontSize: "0.8125rem", color: "var(--color-ink)" }}>
+            A reclassification proposed {TIER_LABEL[config.ratchet.proposed]}. The file keeps{" "}
+            {TIER_LABEL[config.ratchet.kept]} until an administrator reviews it.
+          </div>
+        )}
+
         {config?.needs_review && (
           <div
             role="status"

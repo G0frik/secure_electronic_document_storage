@@ -76,6 +76,8 @@ export interface ClassificationResult {
     needs_review: boolean;
     detector?: string;
     detector_score?: number;
+    /** Reclassification proposed a lower tier; the file kept the higher one. */
+    ratchet?: { kept: Tier; proposed: Tier; status: "pending" | "accepted" | "kept" };
   } | null;
   error_message: string | null;
   created_at: string | null;
