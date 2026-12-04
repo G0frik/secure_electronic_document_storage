@@ -82,6 +82,19 @@ def _previous_decision(record: Classification) -> Classification | None:
     )
 
 
+def _keep_previous(record: Classification, previous: Classification, error: str) -> None:
+    for name in ("final_tier", "zero_shot_tier", "presidio_tier", "raw_scores",
+                 "categories_triggered", "presidio_entities", "classifier_version"):  # fmt: skip
+        setattr(record, name, getattr(previous, name))
+    record.classifier_config = (previous.classifier_config or {}) | {
+        "reclassify_failed": {"error": error[:500], "kept_from_version": previous.version}
+    }
+    record.error_message = error[:500]
+    record.status = ClassificationStatus.COMPLETED
+    record.classified_at = datetime.now(UTC)
+    db.session.commit()
+
+
 def _next_version(file_id: uuid.UUID) -> int:
     return (
         db.session.scalar(
@@ -137,6 +150,7 @@ def run_classification(
     elif record.status not in (ClassificationStatus.PENDING, ClassificationStatus.RUNNING):
         log.info("classify.nothing_pending", file_id=str(file_id), version=record.version)
         return record
+    trigger = (record.classifier_config or {}).get("trigger")
     record.status = ClassificationStatus.RUNNING
     db.session.commit()
 
@@ -163,7 +177,6 @@ def run_classification(
             raise ValueError("No text extracted (file may be empty or scanned PDF without OCR).")
 
         cfg, profile = classifier_profiles.service_config()
-        trigger = (record.classifier_config or {}).get("trigger")
         result = classify_views(views, classifier_fn, cfg=cfg)
 
         config = dict(result.config)
@@ -234,6 +247,21 @@ def run_classification(
 
     except (UnsupportedExtensionError, ValueError, TypeError, Exception) as exc:
         log.exception("classify.failed", file_id=str(file_id), error=str(exc))
+        db.session.rollback()
+        previous = _previous_decision(record) if trigger == "reclassify" else None
+        if previous is not None:
+            # Same content, already decided: a model error (server down, prompt too long) must
+            # not lock the owner out. The previous decision stands; the error is recorded.
+            _keep_previous(record, previous, str(exc))
+            audit.record(
+                "classification.reclassify_failed",
+                target_type="file",
+                target_id=file_record.id,
+                metadata={"error": str(exc)[:500], "kept_from_version": previous.version,
+                          "final_tier": record.final_tier.value if record.final_tier else None},
+                severity=AuditSeverity.WARNING,
+            )  # fmt: skip
+            return record
         record.status = ClassificationStatus.FAILED
         record.error_message = str(exc)[:500]
         record.classified_at = datetime.now(UTC)

@@ -293,3 +293,66 @@ def test_another_detector_does_not_replace_the_service_one(monkeypatch) -> None:
     )
     assert result.needs_review is True and result.config["detector"] == "protectai"
     assert pipeline._ensure_detector(settings.classifier_detector) is service
+
+
+# --- long documents: windows, split on context overflow ---
+
+
+def _server(handler):  # type: ignore[no-untyped-def]
+    """A fake llama-server: handler(prompt) -> (status, tier or error text)."""
+
+    def callback(request):  # type: ignore[no-untyped-def]
+        prompt = json.loads(request.body)["messages"][0]["content"]
+        status, value = handler(prompt)
+        if status != 200:
+            return status, {}, json.dumps({"error": {"message": value}})
+        content = json.dumps({"tier": value, "categories": []})
+        return 200, {}, json.dumps({"choices": [{"message": {"content": content}}]})
+
+    responses.add_callback(responses.POST, f"{LLM_URL}/v1/chat/completions", callback=callback)
+
+
+@responses.activate
+def test_long_document_is_read_to_the_end() -> None:
+    from app.classifier_core.llm import LLM_MAX_WORDS, LlmEngine
+
+    text = " ".join(["filler"] * (LLM_MAX_WORDS + 500)) + " SECRET-PART"
+    _server(lambda p: (200, "restricted" if "SECRET-PART" in p else "public"))
+    res = LlmEngine(LLM_URL, "m", "classify_v1", seed=42).classify(text)
+    assert res.tier == Tier.RESTRICTED and not res.truncated
+    assert len(responses.calls) == 2
+
+
+@responses.activate
+def test_window_over_the_context_is_halved_and_retried() -> None:
+    from app.classifier_core.llm import LlmEngine
+
+    text = " ".join(["word"] * 1000) + " SECRET-PART"
+    too_long = "request (8217 tokens) exceeds the available context size (8192 tokens)"
+    _server(lambda p: (400, too_long) if p.count("word") > 600 else
+            (200, "confidential" if "SECRET-PART" in p else "public"))  # fmt: skip
+    res = LlmEngine(LLM_URL, "m", "classify_v1", seed=42).classify(text)
+    assert res.tier == Tier.CONFIDENTIAL
+    assert len(responses.calls) == 3  # the full text, then its two halves
+
+
+@responses.activate
+def test_other_server_errors_still_fail() -> None:
+    import requests
+
+    from app.classifier_core.llm import LlmEngine
+
+    _server(lambda p: (400, "bad grammar"))
+    with pytest.raises(requests.HTTPError):
+        LlmEngine(LLM_URL, "m", "classify_v1", seed=42).classify("short text")
+
+
+@responses.activate
+def test_one_unusable_window_fails_the_document() -> None:
+    from app.classifier_core.llm import LLM_MAX_WORDS, LlmEngine
+
+    text = " ".join(["filler"] * LLM_MAX_WORDS) + " BROKEN"
+    def handler(p):  # type: ignore[no-untyped-def]
+        return (200, "nonsense-tier") if "BROKEN" in p else (200, "public")
+    _server(handler)
+    assert LlmEngine(LLM_URL, "m", "classify_v1", seed=42).classify(text).tier is None
