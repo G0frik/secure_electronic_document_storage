@@ -170,6 +170,20 @@ def _on_override_requested_notify_admins(row: AuditLog) -> list[_NotifSpec]:
     ]
 
 
+def _on_profile_activated(row: AuditLog) -> list[_NotifSpec]:
+    meta = row.event_metadata or {}
+    return [
+        _NotifSpec(
+            recipient_id=admin_id,
+            title="Classifier profile changed",
+            body=f"v{meta.get('version', '?')} {meta.get('name', '')} · {meta.get('engine', '?')} "
+            f"{meta.get('model', '?')}",
+        )
+        for admin_id in _admin_ids()
+        if admin_id != row.actor_user_id
+    ]
+
+
 # (action_type, builder)
 _RULES: list[tuple[str, Callable[[AuditLog], list[_NotifSpec]]]] = [
     ("classification.completed", _on_classification_restricted),
@@ -178,6 +192,7 @@ _RULES: list[tuple[str, Callable[[AuditLog], list[_NotifSpec]]]] = [
     ("tier_override.requested", _on_override_requested_notify_admins),
     ("tier_override.approved", _on_override_decision("Override approved")),
     ("tier_override.denied", _on_override_decision("Override denied")),
+    ("classifier.profile_activated", _on_profile_activated),
 ]
 
 

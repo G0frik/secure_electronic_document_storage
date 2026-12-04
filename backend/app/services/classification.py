@@ -35,6 +35,9 @@ def create_pending(file_id: uuid.UUID, *, commit: bool = True) -> Classification
     """
     latest = get_latest(file_id)
     if latest is not None and latest.status == ClassificationStatus.PENDING:
+        latest.classifier_config = None  # new content: no longer a reclassification (no ratchet)
+        if commit:
+            db.session.commit()
         return latest
     record = Classification(
         file_id=file_id,
@@ -59,10 +62,24 @@ def request_reclassification(file_id: uuid.UUID) -> Classification:
         file_id=file_id,
         version=_next_version(file_id),
         status=ClassificationStatus.PENDING,
+        # Same content again: the worker keeps the previous tier if the new one is lower.
+        classifier_config={"trigger": "reclassify"},
     )
     db.session.add(record)
     db.session.commit()
     return record
+
+
+def _previous_decision(record: Classification) -> Classification | None:
+    return db.session.scalar(
+        select(Classification)
+        .where(Classification.file_id == record.file_id)
+        .where(Classification.version < record.version)
+        .where(Classification.status == ClassificationStatus.COMPLETED)
+        .where(Classification.final_tier.is_not(None))
+        .order_by(Classification.version.desc())
+        .limit(1)
+    )
 
 
 def _next_version(file_id: uuid.UUID) -> int:
@@ -106,6 +123,8 @@ def run_classification(
     from app.classifier_core import CLASSIFIER_VERSION
     from app.classifier_core.extract import UnsupportedExtensionError, get_views_bytes
     from app.classifier_core.pipeline import classify_views
+    from app.classifier_core.tiers import tier_rank
+    from app.services import classifier_profiles
 
     file_record = db.session.get(File, file_id)
     if file_record is None:
@@ -143,17 +162,33 @@ def run_classification(
         if not views.full.strip():
             raise ValueError("No text extracted (file may be empty or scanned PDF without OCR).")
 
-        result = classify_views(views, classifier_fn)
+        cfg, profile = classifier_profiles.service_config()
+        trigger = (record.classifier_config or {}).get("trigger")
+        result = classify_views(views, classifier_fn, cfg=cfg)
+
+        config = dict(result.config)
+        if profile is not None:
+            config["profile"] = {"id": str(profile.id), "version": profile.version,
+                                 "name": profile.name}  # fmt: skip
+        final = result.final_tier.value
+        previous = _previous_decision(record) if trigger == "reclassify" else None
+        ratchet = previous is not None and tier_rank(previous.final_tier.value) > tier_rank(final)
+        if ratchet:  # a reclassification never lowers the tier by itself
+            assert previous is not None and previous.final_tier is not None
+            config["ratchet"] = {"kept": previous.final_tier.value, "proposed": final,
+                                 "from_version": previous.version, "status": "pending"}  # fmt: skip
+            config["needs_review"] = True
+            final = previous.final_tier.value
 
         # 3. Persist result.
-        record.final_tier = ClassificationTier(result.final_tier.value)
+        record.final_tier = ClassificationTier(final)
         record.zero_shot_tier = ClassificationTier(result.zero_shot_tier.value)
         record.presidio_tier = ClassificationTier(result.presidio_tier.value)
         record.raw_scores = result.raw_scores
         record.categories_triggered = result.categories_triggered
         record.presidio_entities = result.presidio_entities
         record.classifier_version = CLASSIFIER_VERSION
-        record.classifier_config = result.config
+        record.classifier_config = config
         record.status = ClassificationStatus.COMPLETED
         record.classified_at = datetime.now(UTC)
         db.session.commit()
@@ -168,10 +203,18 @@ def run_classification(
                 "presidio_tier": record.presidio_tier.value,
                 "categories_triggered": result.categories_triggered,
                 "classifier_version": CLASSIFIER_VERSION,
-                "classifier_config": result.config,
+                "classifier_config": config,
             },
             severity=AuditSeverity.INFO,
         )
+        if ratchet:
+            audit.record(
+                "classification.ratchet",
+                target_type="file",
+                target_id=file_record.id,
+                metadata={"filename": file_record.original_filename} | config["ratchet"],
+                severity=AuditSeverity.WARNING,
+            )
         if result.needs_review:
             audit.record(
                 "classification.needs_review",

@@ -41,6 +41,38 @@ LLM_SCHEMA: dict[str, Any] = {
 }
 
 
+HARDENED_PROMPT = "classify_hardened_v1"
+_TAIL_START = "Answer with JSON only"
+_RESERVED = ("{document}", "<document", "</document")
+
+
+def _hardened_parts() -> tuple[str, str]:
+    text = (PROMPTS_DIR / f"{HARDENED_PROMPT}.txt").read_text(encoding="utf-8")
+    head, sep, tail = text.partition(_TAIL_START)
+    if not sep:
+        raise RuntimeError(f"{HARDENED_PROMPT}.txt has no '{_TAIL_START}' line")
+    return head.strip(), sep + tail
+
+
+def default_policy() -> str:
+    """The editable part of the hardened prompt: the tier definitions."""
+    return _hardened_parts()[0]
+
+
+def check_policy(policy: str) -> None:
+    """Raises ValueError if the policy text could break the fixed wrapper."""
+    low = policy.lower()
+    if any(r in low for r in _RESERVED):
+        raise ValueError("the policy text must not contain {document} or <document> tags")
+
+
+def hardened_prompt(policy: str) -> str:
+    """D1 with an admin-edited policy: the answer format, the delimiters and the
+    "document is data" rule always come from the hardened prompt file."""
+    check_policy(policy)
+    return policy.strip() + "\n\n" + _hardened_parts()[1]
+
+
 @dataclass
 class SemanticResult:
     tier: Tier | None  # None when the engine produced no usable answer

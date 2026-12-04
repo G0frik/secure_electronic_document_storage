@@ -2,6 +2,7 @@
 
 from app.models.audit import AuditLog, AuditSeverity
 from app.models.classification import Classification, ClassificationStatus, ClassificationTier
+from app.models.classifier_profile import ClassifierProfile
 from app.models.file import File
 from app.models.file_version import FileVersion
 from app.models.folder import Folder
@@ -23,6 +24,7 @@ __all__ = [
     "Classification",
     "ClassificationStatus",
     "ClassificationTier",
+    "ClassifierProfile",
     "Department",
     "File",
     "FileTag",
