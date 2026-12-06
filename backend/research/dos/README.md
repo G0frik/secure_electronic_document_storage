@@ -43,8 +43,10 @@ python backend/research/dos/run.py seed       # two test accounts + the canary's
 python backend/research/dos/run.py run --state before --scenario RAMP
 python backend/research/dos/analyze.py        # prints the suggested R1
 python backend/research/dos/run.py run --state before --scenario S0 S1 S2 S3 S4 --rate <R1>
-# after hardening: --state after --target https://<VIP>:8443 --restart nginx-1 nginx-2 backend
-python backend/research/dos/run.py run --state after --scenario S5 --rate <R1> --kill-service nginx-1
+# after hardening: through the keepalived VIP, both nginx restarted per run, lb-1 retakes the VIP
+A="--target https://172.29.50.200:8443 --restart nginx nginx-2 backend --settle 6 --rate <R1>"
+python backend/research/dos/run.py run --state after --scenario S0 S1 S2 S3 S4 S5 $A
+python backend/research/dos/run.py run --state after-stop --scenario S5 --s5-mode stop $A
 ```
 
 `--project-dir` points the runner at another checkout (e.g. a worktree of the old state); the scripts
