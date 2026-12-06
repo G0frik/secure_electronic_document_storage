@@ -58,4 +58,7 @@ EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --retries=5 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=4)" || exit 1
 
-CMD ["flask", "--app", "app.wsgi", "run", "--host", "0.0.0.0", "--port", "8000"]
+# Production server (compose adds TLS and --reload). Not the Flask development server.
+CMD ["gunicorn", "app.wsgi:app", "--bind", "0.0.0.0:8000", "--worker-class", "gthread", \
+     "--workers", "4", "--threads", "4", "--timeout", "60", "--graceful-timeout", "30", \
+     "--keep-alive", "5"]

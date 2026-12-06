@@ -108,6 +108,7 @@ def reset(a: argparse.Namespace) -> None:
             'redis-cli --no-auth-warning -a "$REDIS_PASSWORD" --scan --pattern "LIMITER*"'
             ' | xargs -r redis-cli --no-auth-warning -a "$REDIS_PASSWORD" del >/dev/null')  # fmt: skip
     wait_healthy(a)
+    time.sleep(a.settle)  # e.g. let the preferred keepalived node take the VIP back
 
 
 class Stats(threading.Thread):
@@ -253,7 +254,7 @@ def main() -> None:
         default="https://nginx:8443",
         help="TLS entry on the compose network (after: the VIP)",
     )
-    p.add_argument("--state", choices=["before", "after", "smoke"], default="smoke")
+    p.add_argument("--state", choices=["before", "after", "after-stop", "edge-tls", "smoke"], default="smoke")
     p.add_argument("--scenario", choices=SCENARIOS, nargs="+", default=["S0"])
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument(
@@ -267,11 +268,12 @@ def main() -> None:
         default=["nginx", "backend"],
         help="services restarted before each run",
     )
-    p.add_argument("--kill-service", default="nginx-1")
+    p.add_argument("--kill-service", default="nginx", help="S5: the MASTER nginx")
     p.add_argument("--s5-mode", choices=["kill", "stop"], default="kill")
     p.add_argument("--ramp-rates", default="25,50,100,200,400,800")
     p.add_argument("--ramp-step", type=int, default=20)
     p.add_argument("--overwrite", action="store_true")
+    p.add_argument("--settle", type=float, default=0, help="seconds to wait after the reset")
     a = p.parse_args()
 
     if a.command == "build":
