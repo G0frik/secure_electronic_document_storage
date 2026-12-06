@@ -7,6 +7,7 @@ and sends a plain-text email summarising the event.
 from __future__ import annotations
 
 import smtplib
+import ssl
 import uuid
 from email.message import EmailMessage
 
@@ -74,6 +75,9 @@ def send_email_for_notification(notification_id: str) -> str:
 
         try:
             with smtplib.SMTP(settings.mail_server, settings.mail_port, timeout=10) as smtp:
+                if settings.mail_starttls:
+                    # verified TLS or nothing: a server without STARTTLS raises SMTPNotSupportedError
+                    smtp.starttls(context=ssl.create_default_context())
                 smtp.send_message(msg)
         except smtplib.SMTPException as exc:
             log.warning(

@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     # Redis / Celery
     redis_url: str = Field(default="", alias="REDIS_URL")
 
+    # TLS between the containers: the CA that signed the service certificates. When set, the
+    # Postgres and Redis URLs built below, MinIO and Vault use TLS with full verification
+    # against it; unset = plaintext (CI service containers). Explicit DATABASE_URL/REDIS_URL
+    # are used as given.
+    internal_tls_ca: str = Field(default="", alias="INTERNAL_TLS_CA")
+
     # MinIO
     minio_endpoint: str = Field(default="minio:9000", alias="MINIO_ENDPOINT")
     minio_access_key: str = Field(default="minioadmin", alias="MINIO_ACCESS_KEY")
@@ -54,10 +60,17 @@ class Settings(BaseSettings):
             self.database_url = (
                 f"postgresql+psycopg://{user}:{pwd}@{host}:5432/{db}"
             )
+            if self.internal_tls_ca:
+                self.database_url += f"?sslmode=verify-full&sslrootcert={self.internal_tls_ca}"
         if not self.redis_url:
             pwd = os.environ.get("REDIS_PASSWORD", "")
             host = os.environ.get("REDIS_HOST", "redis")
             self.redis_url = f"redis://:{pwd}@{host}:6379/0"
+            if self.internal_tls_ca:
+                self.redis_url = (
+                    f"rediss://:{pwd}@{host}:6379/0"
+                    f"?ssl_cert_reqs=required&ssl_ca_certs={self.internal_tls_ca}"
+                )
         if not os.environ.get("MINIO_SECRET_KEY"):
             self.minio_secret_key = os.environ.get(
                 "MINIO_ROOT_PASSWORD", "minioadmin"
@@ -74,6 +87,8 @@ class Settings(BaseSettings):
     # Mail
     mail_server: str = Field(default="mailhog", alias="MAIL_SERVER")
     mail_port: int = Field(default=1025, alias="MAIL_PORT")
+    # STARTTLS with certificate verification before sending; off for mailhog (no TLS).
+    mail_starttls: bool = Field(default=False, alias="MAIL_STARTTLS")
 
     # Auth (Phase 1)
     allow_public_registration: bool = Field(default=True, alias="ALLOW_PUBLIC_REGISTRATION")
@@ -176,10 +191,11 @@ class Settings(BaseSettings):
         """
         if self.test_database_url:
             return self.test_database_url
-        # Replace just the final path segment (the db name).
-        scheme, _, rest = self.database_url.partition("://")
+        # Replace just the final path segment (the db name); keep the query (TLS settings).
+        base, sep, query = self.database_url.partition("?")
+        scheme, _, rest = base.partition("://")
         userhost, _, dbname = rest.rpartition("/")
-        return f"{scheme}://{userhost}/{dbname}_test"
+        return f"{scheme}://{userhost}/{dbname}_test{sep}{query}"
 
     @property
     def effective_test_minio_bucket(self) -> str:

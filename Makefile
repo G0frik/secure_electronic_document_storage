@@ -54,7 +54,7 @@ ensure-test-db:
 	  "SELECT 1 FROM pg_database WHERE datname='docstore_test'" | grep -q 1 \
 	  || docker compose exec -T db psql -U docstore -d postgres -c \
 	  "CREATE DATABASE docstore_test OWNER docstore"
-	docker compose exec -T -e DATABASE_URL=postgresql+psycopg://docstore:docstore@db:5432/docstore_test backend alembic upgrade head
+	docker compose exec -T -e DATABASE_URL="postgresql+psycopg://docstore:docstore@db:5432/docstore_test?sslmode=verify-full&sslrootcert=/tls/ca.crt" backend alembic upgrade head
 
 lint:
 	cd backend && ruff check . && mypy app/

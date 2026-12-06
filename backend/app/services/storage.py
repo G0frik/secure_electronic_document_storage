@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import IO
 
+import urllib3
 from minio import Minio
 from minio.error import S3Error
 
@@ -27,11 +28,24 @@ def get_client() -> Minio:
     """Lazily construct a MinIO client (idempotent)."""
     global _client
     if _client is None:
+        http_client = None
+        if settings.minio_secure and settings.internal_tls_ca:
+            # minio's own default pool, but trusting the internal CA instead of certifi
+            http_client = urllib3.PoolManager(
+                timeout=urllib3.Timeout(connect=300, read=300),
+                maxsize=10,
+                cert_reqs="CERT_REQUIRED",
+                ca_certs=settings.internal_tls_ca,
+                retries=urllib3.Retry(
+                    total=5, backoff_factor=0.2, status_forcelist=[500, 502, 503, 504]
+                ),
+            )
         _client = Minio(
             settings.minio_endpoint,
             access_key=settings.minio_access_key,
             secret_key=settings.minio_secret_key,
             secure=settings.minio_secure,
+            http_client=http_client,
         )
     return _client
 
