@@ -18,6 +18,7 @@ worker image, so the NLI configs use the same torch/transformers as the service.
 | `manifest.py` | Run manifest: git commit, package versions, GGUF sha256, server build, seed |
 | `../app/classifier_core/prompts/` | Versioned LLM prompts (`classify_v1.txt` = baseline, no defenses), shared with the service |
 | `smoke/` | 10 EN/UK pairs used only to choose models; not part of the corpus, not reviewed |
+| `dos/` | Load tests (DoS/DDoS, failover) against the running stack; see `dos/README.md` |
 | `results/` | Run outputs and the cache. Git-ignored except `results/<run_id>/summary/` |
 
 ## Configs
