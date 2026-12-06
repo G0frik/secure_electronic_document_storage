@@ -1,25 +1,68 @@
+# Fixed subnet so the reverse proxies' shared virtual IP (VIP) has a known address; Docker hands
+# out container addresses only from ip_range, never the VIP.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.29.50.0/24
+          ip_range: 172.29.50.0/25
+
+x-nginx: &nginx
+  build: ./docker/nginx  # nginx 1.30.8-alpine + apk upgrade; OpenSSL >= 3.5: X25519MLKEM768
+  restart: unless-stopped
+  volumes:
+    - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    - ./docker/nginx/certs:/etc/nginx/certs:ro
+    - {type: volume, source: internal-tls, target: /etc/nginx/internal-ca, read_only: true, volume: {subpath: ca}}
+  depends_on: &nginx-deps
+    certs:
+      condition: service_completed_successfully
+    internal-ca:
+      condition: service_completed_successfully
+    backend:
+      condition: service_started
+    frontend:
+      condition: service_started
+    vault:
+      condition: service_started
+
+x-lb: &lb
+  build: ./docker/keepalived
+  restart: unless-stopped
+  cap_add: [NET_ADMIN, NET_BROADCAST, NET_RAW]
+
 services:
-  # ── Reverse proxy (TLS termination) ──────────────────────────────
-  nginx:
-    build: ./docker/nginx  # nginx 1.30.8-alpine + apk upgrade; OpenSSL >= 3.5: X25519MLKEM768
+  # ── Reverse proxy pair (TLS termination) ─────────────────────────
+  # keepalived (VRRP) keeps the VIP 172.29.50.200 on lb-1 while its nginx answers, else on lb-2.
+  # Each nginx joins its lb container's network namespace; restarting an nginx keeps the pair intact.
+  # The host ports stay on lb-1 (a published port cannot follow a VIP); clients on the compose
+  # network, e.g. the load tests, use https://172.29.50.200:8443 and survive the loss of an nginx.
+  lb-1:
+    <<: *lb
+    environment: {PRIORITY: "150", VIP: 172.29.50.200}
     ports:
       - "443:8443"
       - "80:8080"
       - "127.0.0.1:8200:8200"
-    volumes:
-      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./docker/nginx/certs:/etc/nginx/certs:ro
-      - {type: volume, source: internal-tls, target: /etc/nginx/internal-ca, read_only: true, volume: {subpath: ca}}
+
+  lb-2:
+    <<: *lb
+    environment: {PRIORITY: "100", VIP: 172.29.50.200}
+
+  nginx:
+    <<: *nginx
+    network_mode: "service:lb-1"
     depends_on:
-      certs:
-        condition: service_completed_successfully
-      internal-ca:
-        condition: service_completed_successfully
-      backend:
+      <<: *nginx-deps
+      lb-1:
         condition: service_started
-      frontend:
-        condition: service_started
-      vault:
+
+  nginx-2:
+    <<: *nginx
+    network_mode: "service:lb-2"
+    depends_on:
+      <<: *nginx-deps
+      lb-2:
         condition: service_started
 
   # Self-signed cert for local TLS; skipped if one already exists.
@@ -191,9 +234,12 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    # gunicorn: several worker processes, request timeouts; --reload keeps hot reload for development
     command: >
-      sh -c "alembic upgrade head && flask --app app.wsgi run --host 0.0.0.0 --port 8000 --debug
-      --cert /tls/server.crt --key /tls/server.key"
+      sh -c "alembic upgrade head && exec gunicorn app.wsgi:app --bind 0.0.0.0:8000
+      --certfile /tls/server.crt --keyfile /tls/server.key
+      --worker-class gthread --workers $${GUNICORN_WORKERS:-4} --threads $${GUNICORN_THREADS:-4}
+      --timeout 60 --graceful-timeout 30 --keep-alive 5 --reload --access-logfile -"
     healthcheck:
       test: ["CMD", "python", "-c", "import ssl, urllib.request; urllib.request.urlopen('https://localhost:8000/healthz', timeout=4, context=ssl.create_default_context(cafile='/tls/ca.crt'))"]
       interval: 15s
