@@ -148,7 +148,9 @@ def attack(a: argparse.Namespace, scenario: str, out: Path, m: dict) -> None:  #
         m["rate_per_source"] = per
         ids = [k6(a, f"dos-flood{i:02d}", "flood.js", out, {**bob, "RATE": per, "DURATION": dur}, detach=True)
                for i in range(a.sources)]  # fmt: skip
-        sh("docker", "wait", *ids)
+        # not `docker wait a b c`: it waits one by one, and --rm removes the others meanwhile
+        while set(ids) & set(sh("docker", "ps", "-q", "--no-trunc").split()):
+            time.sleep(1)
     elif scenario == "S3":
         sh("docker", "run", "--rm", "--name", "dos-slowloris", "--network", a.network, "-v", f"{out}:/out",
            SLOW_IMAGE, "-H", "-c", "1000", "-r", "200", "-i", "10", "-x", "24", "-p", "3",
