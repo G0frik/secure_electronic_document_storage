@@ -15,6 +15,7 @@ A web service for storing documents in which access depends on content. Every up
 - **Encryption.** AES-256-GCM with a per-file data key wrapped by a KEK from HashiCorp Vault; plaintext never touches disk.
 - **Accounts.** Argon2id, minimum 15 characters, Have I Been Pwned check, optional TOTP with recovery codes, server-side sessions in Redis, CSRF protection, rate-limited login.
 - **TLS.** nginx 1.30 with OpenSSL 3.5 prefers the hybrid post-quantum group X25519MLKEM768 and falls back to X25519.
+- **TLS inside the stack.** nginx → backend, and backend/worker → Postgres, Redis, MinIO and Vault use TLS 1.3 verified against a private CA that the `internal-ca` init container creates (volume `internal-tls`); plaintext connections are refused. Optional STARTTLS for outgoing mail (`MAIL_STARTTLS`).
 - **Audit.** Every policy decision and file action is logged; events are also written as ECS JSON lines for a SIEM ([docs/siem](docs/siem) has Filebeat and Wazuh configs).
 
 ## Run
@@ -41,7 +42,7 @@ The backend and worker run as uid 10001. On a Linux host, make `logs/` writable 
 | carol@example.com | `CarolPassword123!` | user, engineering |
 | dave@example.com | `DavePassword123!` | guest |
 
-Local-only endpoints: MinIO console http://localhost:9001, MailHog http://localhost:8025, Vault https://localhost:8200, Postgres localhost:5432.
+Local-only endpoints: MinIO console https://localhost:9001, MailHog http://localhost:8025, Vault https://localhost:8200, Postgres localhost:5432.
 
 ### Using a local LLM
 

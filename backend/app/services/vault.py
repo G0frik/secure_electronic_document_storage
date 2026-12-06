@@ -38,7 +38,10 @@ def get_vault_client():
         log.warning("vault.hvac_missing", message="hvac package not installed; using env vars")
         return None
 
-    client = hvac.Client(url=vault_addr, token=vault_token)
+    # https://vault:8200 is signed by the internal CA; without it, the system CAs
+    client = hvac.Client(
+        url=vault_addr, token=vault_token, verify=os.environ.get("INTERNAL_TLS_CA") or True
+    )
     try:
         client.secrets.kv.v2.read_secret_version(
             path="docstore/config", raise_on_deleted_version=True
