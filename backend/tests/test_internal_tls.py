@@ -14,7 +14,7 @@ from app.tasks import notifications
 
 @pytest.fixture
 def component_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
-    for var in ("DATABASE_URL", "REDIS_URL", "INTERNAL_TLS_CA"):
+    for var in ("DATABASE_URL", "TEST_DATABASE_URL", "REDIS_URL", "INTERNAL_TLS_CA"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("POSTGRES_PASSWORD", "pw")
     monkeypatch.setenv("REDIS_PASSWORD", "rpw")
