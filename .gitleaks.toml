@@ -10,6 +10,8 @@ description = "Synthetic research data"
 regexes = [
   '''AKIAFAKE[0-9A-Z]{12}''',
   '''sk_test_FAKE\w+''',
+  # MinIO's public default login: docker/internal-tls/check.sh tests that it is refused
+  '''^minioadmin:minioadmin$''',
 ]
 paths = [
   '''^backend/research/smoke/docs/''',
