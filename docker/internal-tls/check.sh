@@ -1,0 +1,47 @@
+#!/bin/sh
+# `make mtls-check`: the servers must refuse clients without a certificate issued for that use.
+# Runs in the internal-ca image (the only one that sees every key), script on stdin.
+set -u
+apk add --no-cache curl redis postgresql16-client >/dev/null || exit 1
+failed=0
+
+# expect <ok|refused> <description> <text a successful answer contains> <command...>
+expect() {
+    want=$1 what=$2 answer=$3
+    shift 3
+    out=$("$@" 2>&1 </dev/null)
+    case $out in *"$answer"*) got=ok ;; *) got=refused ;; esac
+    if [ "$got" = "$want" ]; then
+        echo "PASS  $what: $got"
+    else
+        echo "FAIL  $what: $got, expected $want"
+        failed=1
+    fi
+    # the reason of a refusal, so an unreachable server does not look like a working check
+    [ "$got" = ok ] || echo "$out" | tail -n 1 | sed 's/^/        /'
+}
+
+backend() { curl -sS --max-time 10 --cacert /tls/ca/ca.crt "$@" https://backend:8000/healthz; }
+pg() { psql "host=db user=docstore dbname=docstore sslmode=verify-full sslrootcert=/tls/ca/ca.crt $1" -wtAc "select 'logged in'"; }
+# NOAUTH = the TLS connection is accepted and Redis asks for the password
+redis() { redis-cli -h redis --tls --cacert /tls/ca/ca.crt "$@" ping; }
+
+expect refused "backend, no certificate" '"status"' backend
+expect refused "backend, server certificate used as a client" '"status"' \
+    backend --cert /tls/db/server.crt --key /tls/db/server.key
+expect ok "backend, nginx certificate" '"status"' \
+    backend --cert /tls/nginx/client.crt --key /tls/nginx/client.key
+
+expect refused "postgres, no certificate" "logged in" pg "sslcert=/none sslkey=/none"
+expect refused "postgres, nginx certificate" "logged in" \
+    pg "sslcert=/tls/nginx/client.crt sslkey=/tls/nginx/client.key"
+for s in backend worker; do
+    expect ok "postgres, $s certificate" "logged in" \
+        pg "sslcert=/tls/$s/client.crt sslkey=/tls/$s/client.key"
+done
+
+expect refused "redis, no certificate" NOAUTH redis
+expect ok "redis, worker certificate" NOAUTH \
+    redis --cert /tls/worker/client.crt --key /tls/worker/client.key
+
+exit $failed

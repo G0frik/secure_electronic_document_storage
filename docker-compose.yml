@@ -13,7 +13,7 @@ x-nginx: &nginx
   volumes:
     - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     - ./docker/nginx/certs:/etc/nginx/certs:ro
-    - {type: volume, source: internal-tls, target: /etc/nginx/internal-ca, read_only: true, volume: {subpath: ca}}
+    - {type: volume, source: internal-tls, target: /etc/nginx/internal-tls, read_only: true, volume: {subpath: nginx}}
   depends_on: &nginx-deps
     certs:
       condition: service_completed_successfully
@@ -74,7 +74,7 @@ services:
     entrypoint: ["/bin/sh", "-c", "apk add --no-cache openssl >/dev/null && sh /generate-certs.sh"]
     restart: "no"
 
-  # Private CA + one certificate per service for TLS between the containers (idempotent).
+  # Private CA + certificates per service for mutual TLS between the containers (idempotent).
   internal-ca:
     image: alpine:3.20
     volumes:
@@ -86,10 +86,11 @@ services:
   # ── Data stores ──────────────────────────────────────────────────
   db:
     image: postgres:16-alpine
-    # TLS only for network clients (pg_hba.conf rejects plaintext); the socket is unchanged.
+    # Network clients: TLS with a client certificate only (pg_hba.conf); the socket is unchanged.
     command: >
       postgres -c ssl=on -c ssl_cert_file=/tls/server.crt -c ssl_key_file=/tls/server.key
-      -c ssl_min_protocol_version=TLSv1.3 -c hba_file=/etc/postgresql/pg_hba.conf
+      -c ssl_ca_file=/tls/ca.crt -c ssl_min_protocol_version=TLSv1.3
+      -c hba_file=/etc/postgresql/pg_hba.conf -c ident_file=/etc/postgresql/pg_ident.conf
     env_file:
       - .env.init
     environment:
@@ -101,6 +102,7 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/00-create-test-db.sql:ro
       - ./docker/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./docker/postgres/pg_ident.conf:/etc/postgresql/pg_ident.conf:ro
       - {type: volume, source: internal-tls, target: /tls, read_only: true, volume: {subpath: db}}
     depends_on:
       internal-ca:
@@ -115,11 +117,11 @@ services:
     image: redis:7-alpine
     env_file:
       - .env.init
-    # TLS only: the plaintext port is off.
+    # Mutual TLS only: the plaintext port is off.
     command: >
       sh -c "redis-server --requirepass $$REDIS_PASSWORD --port 0 --tls-port 6379
       --tls-cert-file /tls/server.crt --tls-key-file /tls/server.key --tls-ca-cert-file /tls/ca.crt
-      --tls-auth-clients no --tls-protocols TLSv1.3"
+      --tls-auth-clients yes --tls-protocols TLSv1.3"
     expose:
       - "6379"
     volumes:
@@ -128,7 +130,7 @@ services:
       internal-ca:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli --tls --cacert /tls/ca.crt -h localhost --no-auth-warning -a $$REDIS_PASSWORD ping"]
+      test: ["CMD-SHELL", "redis-cli --tls --cacert /tls/ca.crt --cert /tls/client.crt --key /tls/client.key -h localhost --no-auth-warning -a $$REDIS_PASSWORD ping"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -237,11 +239,11 @@ services:
     # gunicorn: several worker processes, request timeouts; --reload keeps hot reload for development
     command: >
       sh -c "alembic upgrade head && exec gunicorn app.wsgi:app --bind 0.0.0.0:8000
-      --certfile /tls/server.crt --keyfile /tls/server.key
+      --certfile /tls/server.crt --keyfile /tls/server.key --ca-certs /tls/ca.crt --cert-reqs 2
       --worker-class gthread --workers $${GUNICORN_WORKERS:-4} --threads $${GUNICORN_THREADS:-4}
       --timeout 60 --graceful-timeout 30 --keep-alive 5 --reload --access-logfile -"
     healthcheck:
-      test: ["CMD", "python", "-c", "import ssl, urllib.request; urllib.request.urlopen('https://localhost:8000/healthz', timeout=4, context=ssl.create_default_context(cafile='/tls/ca.crt'))"]
+      test: ["CMD", "python", "-c", "import ssl, urllib.request; c = ssl.create_default_context(cafile='/tls/ca.crt'); c.load_cert_chain('/tls/client.crt', '/tls/client.key'); urllib.request.urlopen('https://localhost:8000/healthz', timeout=4, context=c)"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -249,8 +251,11 @@ services:
       - .env.init
     environment:
       FLASK_ENV: development
-      # TLS to Postgres, Redis, MinIO and Vault, verified against the internal CA
+      # TLS to Postgres, Redis, MinIO and Vault, verified against the internal CA;
+      # Postgres and Redis also require the client certificate
       INTERNAL_TLS_CA: /tls/ca.crt
+      INTERNAL_TLS_CERT: /tls/client.crt
+      INTERNAL_TLS_KEY: /tls/client.key
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_HOST: db
@@ -305,6 +310,8 @@ services:
       # Must match the backend: both derive the dev KEK the same way when KEK is empty.
       FLASK_ENV: development
       INTERNAL_TLS_CA: /tls/ca.crt
+      INTERNAL_TLS_CERT: /tls/client.crt
+      INTERNAL_TLS_KEY: /tls/client.key
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_HOST: db
@@ -334,7 +341,7 @@ services:
       - ./backend:/app
       - hf-cache:/cache/huggingface
       - ./logs:/var/log/docstore
-      - {type: volume, source: internal-tls, target: /tls, read_only: true, volume: {subpath: ca}}
+      - {type: volume, source: internal-tls, target: /tls, read_only: true, volume: {subpath: worker}}
     depends_on:
       db:
         condition: service_healthy
