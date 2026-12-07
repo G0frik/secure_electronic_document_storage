@@ -144,6 +144,8 @@ services:
       - .env.init
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      # Certificate login: a client certificate is exchanged for temporary keys (policies: init-minio.sh)
+      MINIO_IDENTITY_TLS_ENABLE: "on"
     ports:
       - "127.0.0.1:9001:9001"
     expose:
@@ -170,14 +172,11 @@ services:
     depends_on:
       minio:
         condition: service_healthy
-    volumes:  # mc trusts the CAs in this folder
+    volumes:
+      - ./docker/minio/init-minio.sh:/init-minio.sh:ro
+      # mc trusts the CAs in this folder
       - {type: volume, source: internal-tls, target: /root/.mc/certs/CAs, read_only: true, volume: {subpath: ca}}
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set local https://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD &&
-      mc mb --ignore-existing local/$$MINIO_BUCKET &&
-      echo 'MinIO bucket ready.'
-      "
+    entrypoint: ["/bin/sh", "/init-minio.sh"]
 
   # ── Secrets management ──────────────────────────────────────────
   vault:
@@ -219,7 +218,6 @@ services:
       VAULT_CLIENT_CERT: /tls/client.crt
       VAULT_CLIENT_KEY: /tls/client.key
       VAULT_TOKEN: ${VAULT_DEV_ROOT_TOKEN_ID}
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       KEK_VERSION: ${KEK_VERSION}
     volumes:
       - ./docker/vault/init-vault.sh:/init-vault.sh:ro
@@ -255,7 +253,7 @@ services:
     environment:
       FLASK_ENV: development
       # TLS to Postgres, Redis, MinIO and Vault, verified against the internal CA;
-      # Postgres, Redis and Vault also require the client certificate
+      # Postgres, Redis and Vault also require the client certificate; MinIO gives keys for it
       INTERNAL_TLS_CA: /tls/ca.crt
       INTERNAL_TLS_CERT: /tls/client.crt
       INTERNAL_TLS_KEY: /tls/client.key
@@ -264,7 +262,7 @@ services:
       POSTGRES_HOST: db
       REDIS_HOST: redis
       MINIO_ENDPOINT: minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ""  # overrides .env.init: the app logs in with its certificate
       MINIO_BUCKET: ${MINIO_BUCKET}
       MINIO_SECURE: "true"
       ALLOW_PUBLIC_REGISTRATION: ${ALLOW_PUBLIC_REGISTRATION}
@@ -290,8 +288,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      minio:
-        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
       vault-init:
         condition: service_completed_successfully
 
@@ -320,7 +318,7 @@ services:
       POSTGRES_HOST: db
       REDIS_HOST: redis
       MINIO_ENDPOINT: minio:9000
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ""  # overrides .env.init: the app logs in with its certificate
       MINIO_BUCKET: ${MINIO_BUCKET}
       MINIO_SECURE: "true"
       HIBP_USER_AGENT: ${HIBP_USER_AGENT}

@@ -2,7 +2,7 @@
 # Populate HashiCorp Vault with application secrets on first boot.
 #
 # Two secret paths demonstrate the principle of least privilege:
-#   secret/docstore/config  — general app credentials (DB, MinIO, etc.)
+#   secret/docstore/config  — general app credentials (DB, Redis, etc.)
 #   secret/docstore/kek     — Key Encryption Key (isolated, separate policy)
 #
 # In a real deployment, different services would receive tokens scoped to
@@ -23,8 +23,6 @@ echo "=== Writing general app secrets to secret/docstore/config ==="
 vault kv put secret/docstore/config \
     secret_key="${SECRET_KEY}" \
     postgres_password="${POSTGRES_PASSWORD}" \
-    minio_root_user="${MINIO_ROOT_USER}" \
-    minio_root_password="${MINIO_ROOT_PASSWORD}" \
     redis_password="${REDIS_PASSWORD}"
 
 echo "=== Writing KEK to separate path secret/docstore/kek ==="
@@ -112,7 +110,7 @@ echo "  Vault initialised successfully"
 echo "============================================"
 echo ""
 echo "  Secrets layout:"
-echo "    secret/docstore/config  -> DB, MinIO, Redis creds"
+echo "    secret/docstore/config  -> DB, Redis creds"
 echo "    secret/docstore/kek     -> Key Encryption Key (isolated)"
 echo "    secret/docstore/host-models + pki/ -> host model servers (API key, CA)"
 echo ""

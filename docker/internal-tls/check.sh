@@ -46,8 +46,30 @@ expect ok "redis, worker certificate" NOAUTH \
 
 vault() { curl -sS --max-time 10 --cacert /tls/ca/ca.crt "$@" https://vault:8200/v1/sys/health; }
 expect refused "vault, no certificate" initialized vault
-expect ok "vault, backend certificate" initialized     vault --cert /tls/backend/client.crt --key /tls/backend/client.key
+expect ok "vault, backend certificate" initialized \
+    vault --cert /tls/backend/client.crt --key /tls/backend/client.key
 # -k: the edge certificate is self-signed for localhost
-expect refused "vault from a container through nginx" initialized     curl -sSk --max-time 10 https://lb-1:8200/v1/sys/health
+expect refused "vault from a container through nginx" initialized \
+    curl -sSk --max-time 10 https://lb-1:8200/v1/sys/health
+
+# MinIO lets anyone connect, but gives keys only for the backend and worker certificates
+sts() {
+    curl -sS --max-time 10 --cacert /tls/ca/ca.crt "$@" \
+        -X POST "https://minio:9000/?Action=AssumeRoleWithCertificate&Version=2011-06-15"
+}
+field() { echo "$keys" | sed -n "s:.*<$1>\(.*\)</$1>.*:\1:p"; }
+bucket() {
+    curl -sS --max-time 10 --cacert /tls/ca/ca.crt --aws-sigv4 aws:amz:us-east-1:s3 \
+        --user "$(field AccessKeyId):$(field SecretAccessKey)" \
+        -H "x-amz-security-token: $(field SessionToken)" "https://minio:9000/$1?max-keys=1"
+}
+expect refused "minio keys, no certificate" SecretAccessKey sts
+expect refused "minio keys, nginx certificate" SecretAccessKey \
+    sts --cert /tls/nginx/client.crt --key /tls/nginx/client.key
+for s in backend worker; do
+    keys=$(sts --cert "/tls/$s/client.crt" --key "/tls/$s/client.key" </dev/null | tr -d '\n')
+    expect ok "minio, $s certificate, documents bucket" ListBucketResult bucket documents
+    expect ok "minio, $s certificate, other bucket is denied" AccessDenied bucket other
+done
 
 exit $failed

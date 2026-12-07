@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     # against it; unset = plaintext (CI service containers). Explicit DATABASE_URL/REDIS_URL
     # are used as given.
     internal_tls_ca: str = Field(default="", alias="INTERNAL_TLS_CA")
-    # This service's own certificate, shown to Postgres, Redis and Vault (mutual TLS); needs the CA above.
+    # This service's own certificate, shown to Postgres, Redis, Vault and MinIO (mutual TLS); needs the CA above.
     internal_tls_cert: str = Field(default="", alias="INTERNAL_TLS_CERT")
     internal_tls_key: str = Field(default="", alias="INTERNAL_TLS_KEY")
 
