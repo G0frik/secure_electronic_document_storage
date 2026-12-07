@@ -24,8 +24,7 @@ A web service for storing documents in which access depends on content. Every up
 Requires Docker with Compose v2. The first build pulls PyTorch and spaCy, and the first classification downloads the NLI model (about 1.7 GB, cached in a volume).
 
 ```bash
-cp .env.example .env
-cp .env.init.example .env.init      # secrets loaded into Vault; set KEK for anything beyond local use
+make env      # .env and .env.init with random secrets; back up KEK: without it stored files are unreadable
 docker compose up -d --build
 docker compose exec backend flask seed-dev    # departments and the users below
 docker compose exec backend flask seed-demo   # sample files, shares, a share link
@@ -43,7 +42,7 @@ The backend and worker run as uid 10001. On a Linux host, make `logs/` writable 
 | carol@example.com | `CarolPassword123!` | user, engineering |
 | dave@example.com | `DavePassword123!` | guest |
 
-Local-only endpoints: MinIO console https://localhost:9001, MailHog http://localhost:8025, Vault https://localhost:8200, Postgres localhost:5432.
+Local-only endpoints: MinIO console https://localhost:9001, MailHog http://localhost:8025, Vault https://localhost:8200 (token: `VAULT_DEV_ROOT_TOKEN_ID` in `.env`; the encryption key is not shown there), Postgres localhost:5432. The MinIO login is `MINIO_ROOT_USER` in `.env` and `MINIO_ROOT_PASSWORD` in `.env.init`. Updating an older stack: run `make env` once (it replaces only secrets that still have their public example values), then `docker compose up -d`.
 
 ### Using a local LLM
 

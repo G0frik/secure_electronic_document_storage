@@ -7,6 +7,9 @@ networks:
         - subnet: 172.29.50.0/24
           ip_range: 172.29.50.0/25
 
+# .env.init holds every secret and env_file passes all of them: each service below blanks the ones
+# it does not need. A new secret in .env.init must be blanked there too.
+
 x-nginx: &nginx
   build: ./docker/nginx  # nginx 1.30.8-alpine + apk upgrade; OpenSSL >= 3.5: X25519MLKEM768
   restart: unless-stopped
@@ -94,6 +97,11 @@ services:
     env_file:
       - .env.init
     environment:
+      SECRET_KEY: ""
+      KEK: ""
+      MINIO_ROOT_PASSWORD: ""
+      REDIS_PASSWORD: ""
+      HOST_MODELS_API_KEY: ""
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
@@ -117,6 +125,12 @@ services:
     image: redis:7-alpine
     env_file:
       - .env.init
+    environment:
+      SECRET_KEY: ""
+      KEK: ""
+      POSTGRES_PASSWORD: ""
+      MINIO_ROOT_PASSWORD: ""
+      HOST_MODELS_API_KEY: ""
     # Mutual TLS only: the plaintext port is off.
     command: >
       sh -c "redis-server --requirepass $$REDIS_PASSWORD --port 0 --tls-port 6379
@@ -143,6 +157,11 @@ services:
     env_file:
       - .env.init
     environment:
+      SECRET_KEY: ""
+      KEK: ""
+      POSTGRES_PASSWORD: ""
+      REDIS_PASSWORD: ""
+      HOST_MODELS_API_KEY: ""
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       # Certificate login: a client certificate is exchanged for temporary keys (policies: init-minio.sh)
       MINIO_IDENTITY_TLS_ENABLE: "on"
@@ -167,6 +186,11 @@ services:
     env_file:
       - .env.init
     environment:
+      SECRET_KEY: ""
+      KEK: ""
+      POSTGRES_PASSWORD: ""
+      REDIS_PASSWORD: ""
+      HOST_MODELS_API_KEY: ""
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_BUCKET: ${MINIO_BUCKET}
     depends_on:
@@ -217,7 +241,13 @@ services:
       VAULT_CACERT: /tls/ca.crt
       VAULT_CLIENT_CERT: /tls/client.crt
       VAULT_CLIENT_KEY: /tls/client.key
+      POSTGRES_PASSWORD: ""
+      MINIO_ROOT_PASSWORD: ""
+      REDIS_PASSWORD: ""
       VAULT_TOKEN: ${VAULT_DEV_ROOT_TOKEN_ID}
+      # the tokens it creates: backend and worker, launcher of the host model servers
+      APP_TOKEN: ${VAULT_TOKEN:?run make env}
+      HOST_MODELS_VAULT_TOKEN: ${HOST_MODELS_VAULT_TOKEN:?run make env}
       KEK_VERSION: ${KEK_VERSION}
     volumes:
       - ./docker/vault/init-vault.sh:/init-vault.sh:ro
@@ -262,7 +292,10 @@ services:
       POSTGRES_HOST: db
       REDIS_HOST: redis
       MINIO_ENDPOINT: minio:9000
-      MINIO_ROOT_PASSWORD: ""  # overrides .env.init: the app logs in with its certificate
+      # Postgres and MinIO: the app logs in with its certificate
+      POSTGRES_PASSWORD: ""
+      MINIO_ROOT_PASSWORD: ""
+      HOST_MODELS_API_KEY: ""
       MINIO_BUCKET: ${MINIO_BUCKET}
       MINIO_SECURE: "true"
       ALLOW_PUBLIC_REGISTRATION: ${ALLOW_PUBLIC_REGISTRATION}
@@ -318,7 +351,10 @@ services:
       POSTGRES_HOST: db
       REDIS_HOST: redis
       MINIO_ENDPOINT: minio:9000
-      MINIO_ROOT_PASSWORD: ""  # overrides .env.init: the app logs in with its certificate
+      # Postgres and MinIO: the app logs in with its certificate
+      POSTGRES_PASSWORD: ""
+      MINIO_ROOT_PASSWORD: ""
+      HOST_MODELS_API_KEY: ""
       MINIO_BUCKET: ${MINIO_BUCKET}
       MINIO_SECURE: "true"
       HIBP_USER_AGENT: ${HIBP_USER_AGENT}
