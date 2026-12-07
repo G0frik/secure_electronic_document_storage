@@ -68,6 +68,8 @@ def app() -> Generator[Flask, None, None]:
     _limiter.enabled = False
     yield application
     _limiter.enabled = True
+    with application.app_context():
+        _db.engine.dispose()  # one pool per test app: unclosed, they use up Postgres's 100 connections
 
 
 @pytest.fixture
