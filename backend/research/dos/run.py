@@ -104,9 +104,10 @@ def wait_healthy(a: argparse.Namespace, timeout: float = 180) -> None:
 def reset(a: argparse.Namespace) -> None:
     """Fresh nginx/backend processes and empty rate-limit counters (sessions stay)."""
     compose(a, "restart", *a.restart)
-    compose(a, "exec", "-T", "redis", "sh", "-c",
-            'redis-cli --no-auth-warning -a "$REDIS_PASSWORD" --scan --pattern "LIMITER*"'
-            ' | xargs -r redis-cli --no-auth-warning -a "$REDIS_PASSWORD" del >/dev/null')  # fmt: skip
+    # with the app's own settings: works whatever TLS the stack's Redis asks for
+    compose(a, "exec", "-T", "backend", "python", "-c",
+            "import redis; from app.config import settings; r = redis.from_url(settings.redis_url);"
+            " [r.delete(k) for k in r.scan_iter('LIMITER*')]")  # fmt: skip
     wait_healthy(a)
     time.sleep(a.settle)  # e.g. let the preferred keepalived node take the VIP back
 

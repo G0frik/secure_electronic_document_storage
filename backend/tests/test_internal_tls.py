@@ -14,7 +14,8 @@ from app.tasks import notifications
 
 @pytest.fixture
 def component_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
-    for var in ("DATABASE_URL", "TEST_DATABASE_URL", "REDIS_URL", "INTERNAL_TLS_CA"):
+    for var in ("DATABASE_URL", "TEST_DATABASE_URL", "REDIS_URL",
+                "INTERNAL_TLS_CA", "INTERNAL_TLS_CERT", "INTERNAL_TLS_KEY"):  # fmt: skip
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("POSTGRES_PASSWORD", "pw")
     monkeypatch.setenv("REDIS_PASSWORD", "rpw")
@@ -38,6 +39,19 @@ def test_with_ca_urls_verify_the_server(component_env: pytest.MonkeyPatch) -> No
     assert s.effective_test_database_url == (
         "postgresql+psycopg://docstore:pw@db:5432/docstore_test"
         "?sslmode=verify-full&sslrootcert=/tls/ca.crt"
+    )
+
+
+def test_with_client_certificate_urls_present_it(component_env: pytest.MonkeyPatch) -> None:
+    component_env.setenv("INTERNAL_TLS_CA", "/tls/ca.crt")
+    component_env.setenv("INTERNAL_TLS_CERT", "/tls/client.crt")
+    component_env.setenv("INTERNAL_TLS_KEY", "/tls/client.key")
+    s = Settings(_env_file=None)
+    assert s.database_url.endswith(
+        "&sslrootcert=/tls/ca.crt&sslcert=/tls/client.crt&sslkey=/tls/client.key"
+    )
+    assert s.redis_url.endswith(
+        "&ssl_ca_certs=/tls/ca.crt&ssl_certfile=/tls/client.crt&ssl_keyfile=/tls/client.key"
     )
 
 

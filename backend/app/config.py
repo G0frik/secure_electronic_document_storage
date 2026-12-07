@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     # against it; unset = plaintext (CI service containers). Explicit DATABASE_URL/REDIS_URL
     # are used as given.
     internal_tls_ca: str = Field(default="", alias="INTERNAL_TLS_CA")
+    # This service's own certificate, shown to Postgres and Redis (mutual TLS); needs the CA above.
+    internal_tls_cert: str = Field(default="", alias="INTERNAL_TLS_CERT")
+    internal_tls_key: str = Field(default="", alias="INTERNAL_TLS_KEY")
 
     # MinIO
     minio_endpoint: str = Field(default="minio:9000", alias="MINIO_ENDPOINT")
@@ -62,6 +65,10 @@ class Settings(BaseSettings):
             )
             if self.internal_tls_ca:
                 self.database_url += f"?sslmode=verify-full&sslrootcert={self.internal_tls_ca}"
+                if self.internal_tls_cert:
+                    self.database_url += (
+                        f"&sslcert={self.internal_tls_cert}&sslkey={self.internal_tls_key}"
+                    )
         if not self.redis_url:
             pwd = os.environ.get("REDIS_PASSWORD", "")
             host = os.environ.get("REDIS_HOST", "redis")
@@ -71,6 +78,10 @@ class Settings(BaseSettings):
                     f"rediss://:{pwd}@{host}:6379/0"
                     f"?ssl_cert_reqs=required&ssl_ca_certs={self.internal_tls_ca}"
                 )
+                if self.internal_tls_cert:
+                    self.redis_url += (
+                        f"&ssl_certfile={self.internal_tls_cert}&ssl_keyfile={self.internal_tls_key}"
+                    )
         if not os.environ.get("MINIO_SECRET_KEY"):
             self.minio_secret_key = os.environ.get(
                 "MINIO_ROOT_PASSWORD", "minioadmin"
