@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import ssl
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from app.config import Settings, settings
 from app.models.notification import Notification
+from app.services import vault
 from app.tasks import notifications
 
 
@@ -59,6 +60,23 @@ def test_explicit_urls_are_used_as_given(component_env: pytest.MonkeyPatch) -> N
     component_env.setenv("INTERNAL_TLS_CA", "/tls/ca.crt")
     component_env.setenv("DATABASE_URL", "postgresql+psycopg://u:p@h:5432/d")
     assert Settings(_env_file=None).database_url == "postgresql+psycopg://u:p@h:5432/d"
+
+
+def test_vault_client_presents_the_certificate(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var, value in {
+        "VAULT_ADDR": "https://vault:8200",
+        "VAULT_TOKEN": "t",
+        "INTERNAL_TLS_CA": "/tls/ca.crt",
+        "INTERNAL_TLS_CERT": "/tls/client.crt",
+        "INTERNAL_TLS_KEY": "/tls/client.key",
+    }.items():
+        monkeypatch.setenv(var, value)
+    vault.reset_vault_cache()
+    with patch("hvac.Client") as client:
+        vault.get_vault_client()
+    vault.reset_vault_cache()
+    assert client.call_args.kwargs["verify"] == "/tls/ca.crt"
+    assert client.call_args.kwargs["cert"] == ("/tls/client.crt", "/tls/client.key")
 
 
 @pytest.mark.parametrize("starttls", [True, False])

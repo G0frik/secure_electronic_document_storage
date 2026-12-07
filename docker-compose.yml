@@ -187,11 +187,12 @@ services:
     environment:
       VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_DEV_ROOT_TOKEN_ID}
       # Dev mode (in-memory) as before; its plaintext listener only on the container's loopback,
-      # the network gets the TLS listener below.
+      # the network gets the mutual-TLS listener below.
       VAULT_DEV_LISTEN_ADDRESS: "127.0.0.1:8210"
       VAULT_LOCAL_CONFIG: >
         {"listener": [{"tcp": {"address": "0.0.0.0:8200", "tls_cert_file": "/tls/server.crt",
-        "tls_key_file": "/tls/server.key", "tls_min_version": "tls13"}}]}
+        "tls_key_file": "/tls/server.key", "tls_min_version": "tls13",
+        "tls_client_ca_file": "/tls/ca.crt", "tls_require_and_verify_client_cert": true}}]}
     expose:
       - "8200"
     volumes:
@@ -200,7 +201,7 @@ services:
       internal-ca:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD-SHELL", "VAULT_ADDR=https://127.0.0.1:8200 VAULT_CACERT=/tls/ca.crt vault status"]
+      test: ["CMD-SHELL", "VAULT_ADDR=http://127.0.0.1:8210 vault status"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -215,12 +216,14 @@ services:
     environment:
       VAULT_ADDR: https://vault:8200
       VAULT_CACERT: /tls/ca.crt
+      VAULT_CLIENT_CERT: /tls/client.crt
+      VAULT_CLIENT_KEY: /tls/client.key
       VAULT_TOKEN: ${VAULT_DEV_ROOT_TOKEN_ID}
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       KEK_VERSION: ${KEK_VERSION}
     volumes:
       - ./docker/vault/init-vault.sh:/init-vault.sh:ro
-      - {type: volume, source: internal-tls, target: /tls, read_only: true, volume: {subpath: ca}}
+      - {type: volume, source: internal-tls, target: /tls, read_only: true, volume: {subpath: vault-init}}
     entrypoint: ["/bin/sh", "/init-vault.sh"]
     restart: "no"
 
@@ -252,7 +255,7 @@ services:
     environment:
       FLASK_ENV: development
       # TLS to Postgres, Redis, MinIO and Vault, verified against the internal CA;
-      # Postgres and Redis also require the client certificate
+      # Postgres, Redis and Vault also require the client certificate
       INTERNAL_TLS_CA: /tls/ca.crt
       INTERNAL_TLS_CERT: /tls/client.crt
       INTERNAL_TLS_KEY: /tls/client.key
