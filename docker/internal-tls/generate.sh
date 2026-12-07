@@ -57,6 +57,7 @@ issue client nginx 101 nginx
 issue client backend 10001 backend
 issue client worker 10001 worker
 issue client redis 999 redis-healthcheck
+issue client vault-init 0 vault-init
 mkdir -p minio/CAs
 cp minio/server.crt minio/public.crt
 cp minio/server.key minio/private.key

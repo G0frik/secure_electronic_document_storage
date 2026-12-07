@@ -44,4 +44,10 @@ expect refused "redis, no certificate" NOAUTH redis
 expect ok "redis, worker certificate" NOAUTH \
     redis --cert /tls/worker/client.crt --key /tls/worker/client.key
 
+vault() { curl -sS --max-time 10 --cacert /tls/ca/ca.crt "$@" https://vault:8200/v1/sys/health; }
+expect refused "vault, no certificate" initialized vault
+expect ok "vault, backend certificate" initialized     vault --cert /tls/backend/client.crt --key /tls/backend/client.key
+# -k: the edge certificate is self-signed for localhost
+expect refused "vault from a container through nginx" initialized     curl -sSk --max-time 10 https://lb-1:8200/v1/sys/health
+
 exit $failed

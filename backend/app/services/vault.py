@@ -39,8 +39,12 @@ def get_vault_client():
         return None
 
     # https://vault:8200 is signed by the internal CA; without it, the system CAs
+    cert = os.environ.get("INTERNAL_TLS_CERT")
     client = hvac.Client(
-        url=vault_addr, token=vault_token, verify=os.environ.get("INTERNAL_TLS_CA") or True
+        url=vault_addr,
+        token=vault_token,
+        verify=os.environ.get("INTERNAL_TLS_CA") or True,
+        cert=(cert, os.environ["INTERNAL_TLS_KEY"]) if cert else None,
     )
     try:
         client.secrets.kv.v2.read_secret_version(
