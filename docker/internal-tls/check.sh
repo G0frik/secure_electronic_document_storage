@@ -29,6 +29,8 @@ redis() { redis-cli -h redis --tls --cacert /tls/ca/ca.crt "$@" ping; }
 expect refused "backend, no certificate" '"status"' backend
 expect refused "backend, server certificate used as a client" '"status"' \
     backend --cert /tls/db/server.crt --key /tls/db/server.key
+expect refused "backend, nginx certificate, TLS 1.2" '"status"' \
+    backend --tls-max 1.2 --cert /tls/nginx/client.crt --key /tls/nginx/client.key
 expect ok "backend, nginx certificate" '"status"' \
     backend --cert /tls/nginx/client.crt --key /tls/nginx/client.key
 
@@ -70,6 +72,17 @@ for s in backend worker; do
     keys=$(sts --cert "/tls/$s/client.crt" --key "/tls/$s/client.key" </dev/null | tr -d '\n')
     expect ok "minio, $s certificate, documents bucket" ListBucketResult bucket documents
     expect ok "minio, $s certificate, other bucket is denied" AccessDenied bucket other
+done
+
+# The example files are public: their values must not work (make env replaces them)
+expect refused "minio, example root password" ListAllMyBucketsResult \
+    curl -sS --max-time 10 --cacert /tls/ca/ca.crt --aws-sigv4 aws:amz:us-east-1:s3 \
+    --user minioadmin:minioadmin https://minio:9000/
+for t in dev-root-token dev-app-token dev-host-models-token; do
+    expect refused "vault, example token $t" policies \
+        curl -sS --max-time 10 --cacert /tls/ca/ca.crt --cert /tls/backend/client.crt \
+        --key /tls/backend/client.key -H "X-Vault-Token: $t" \
+        https://vault:8200/v1/auth/token/lookup-self
 done
 
 exit $failed

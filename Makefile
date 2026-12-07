@@ -1,9 +1,13 @@
-.PHONY: up down logs build migrate revision shell-backend shell-db test coverage seed-dev seed-demo ensure-test-db mtls-check lint format clean certs research playground playground-down
+.PHONY: up down logs build migrate revision shell-backend shell-db test coverage seed-dev seed-demo ensure-test-db mtls-check env lint format clean certs research playground playground-down
 
 # `docker compose up` runs this automatically; the target is kept for
 # regenerating after deleting docker/nginx/certs/selfsigned.*.
 certs:
 	docker compose run --rm certs
+
+# .env and .env.init with random secrets; keeps values that are already your own.
+env:
+	sh docker/init-env.sh
 
 up:
 	docker compose up -d
@@ -56,9 +60,12 @@ ensure-test-db:
 	  "CREATE DATABASE docstore_test OWNER docstore"
 	docker compose exec -T -e DATABASE_URL="postgresql+psycopg://docstore@db:5432/docstore_test?sslmode=verify-full&sslrootcert=/tls/ca.crt&sslcert=/tls/client.crt&sslkey=/tls/client.key" backend alembic upgrade head
 
-# Servers refuse clients without a certificate issued for that use (stack must be running).
+# Servers refuse clients without the right certificate and the public example credentials
+# (stack must be running).
 mtls-check:
 	docker compose run --rm -T --no-deps --entrypoint sh internal-ca -s < docker/internal-tls/check.sh
+	@for s in db redis minio; do docker compose exec -T $$s sh -c '[ -z "$$KEK$$SECRET_KEY" ]' \
+	  && echo "PASS  $$s does not hold the encryption key" || { echo "FAIL  $$s holds the encryption key"; exit 1; }; done
 
 lint:
 	cd backend && ruff check . && mypy app/

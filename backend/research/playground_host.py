@@ -12,7 +12,7 @@ Both servers speak HTTPS only to 127.0.0.1 and need a bearer key. start() reads 
 has Vault's PKI issue a fresh server certificate (30 days) for host.docker.internal; the private key
 and key file are deleted once both servers are up, so the secrets live only in Vault and in the
 running processes. Vault is reached through nginx (https://localhost:8200) with the launcher's own
-token (HOST_MODELS_VAULT_TOKEN, default the dev token created by vault-init).
+token (HOST_MODELS_VAULT_TOKEN from the environment or .env; vault-init creates it).
 
 Known limit (llama.cpp b12317 router mode): the router starts each loaded model as a child server on
 a random 127.0.0.1 port with plain HTTP and no API key, and has no option to pass either to it. While
@@ -43,7 +43,6 @@ STATE = HERE / "results" / "playground_host"
 TLS = STATE / "tls"
 LLM_PORT, NLI_PORT = 18080, 18081
 VAULT = os.environ.get("VAULT_ADDR_HOST", "https://localhost:8200")
-VAULT_TOKEN = os.environ.get("HOST_MODELS_VAULT_TOKEN", "dev-host-models-token")
 NGINX_CA = REPO / "docker/nginx/certs/selfsigned.crt"  # Vault sits behind the local nginx
 
 # research label -> (GGUF file, extra llama-server args as preset keys)
@@ -78,11 +77,22 @@ def presets_ini() -> str:
     return "\n".join(out)
 
 
+def vault_token() -> str:
+    """The launcher's token: environment, else the repo's .env (written by `make env`)."""
+    name = "HOST_MODELS_VAULT_TOKEN"
+    if name in os.environ:
+        return os.environ[name]
+    for line in (REPO / ".env").read_text(encoding="utf-8").splitlines():
+        if line.startswith(f"{name}="):
+            return line.partition("=")[2].strip()
+    sys.exit(f"{name} is not in .env: run make env")
+
+
 def vault(path: str, body: dict[str, str] | None = None) -> dict:
     """One Vault API call with the launcher token."""
     req = urllib.request.Request(
         f"{VAULT}/v1/{path}", data=json.dumps(body).encode() if body else None,
-        headers={"X-Vault-Token": VAULT_TOKEN}, method="POST" if body else "GET",
+        headers={"X-Vault-Token": vault_token()}, method="POST" if body else "GET",
     )  # fmt: skip
     ctx = ssl.create_default_context(cafile=NGINX_CA)
     with urllib.request.urlopen(req, timeout=10, context=ctx) as r:

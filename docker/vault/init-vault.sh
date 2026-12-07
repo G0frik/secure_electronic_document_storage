@@ -2,17 +2,17 @@
 # Populate HashiCorp Vault with application secrets on first boot.
 #
 # Two secret paths demonstrate the principle of least privilege:
-#   secret/docstore/config  — general app credentials (DB, Redis, etc.)
+#   secret/docstore/config  — general app secrets (session signing key)
 #   secret/docstore/kek     — Key Encryption Key (isolated, separate policy)
 #
 # In a real deployment, different services would receive tokens scoped to
 # only the paths they need. Here, backend + worker get both policies
 # because they perform encryption. A hypothetical reporting service would
-# get only the "docstore-app" policy (DB access, no KEK).
+# get only the "docstore-app" policy (no KEK).
 
 set -e
 
-# VAULT_ADDR and VAULT_TOKEN are set by docker-compose environment block.
+# VAULT_ADDR, VAULT_TOKEN (root), APP_TOKEN and HOST_MODELS_VAULT_TOKEN are set by docker-compose environment block.
 
 echo "=== Vault init: waiting for Vault to be ready ==="
 until vault status > /dev/null 2>&1; do
@@ -21,9 +21,7 @@ done
 
 echo "=== Writing general app secrets to secret/docstore/config ==="
 vault kv put secret/docstore/config \
-    secret_key="${SECRET_KEY}" \
-    postgres_password="${POSTGRES_PASSWORD}" \
-    redis_password="${REDIS_PASSWORD}"
+    secret_key="${SECRET_KEY}"
 
 echo "=== Writing KEK to separate path secret/docstore/kek ==="
 vault kv put secret/docstore/kek \
@@ -86,23 +84,23 @@ POLICY
 echo "=== Creating scoped app token ==="
 # Backend + worker token: needs both general config AND the KEK
 vault token create \
-    -id="dev-app-token" \
+    -id="${APP_TOKEN}" \
     -policy="docstore-app" \
     -policy="docstore-kek" \
     -policy="docstore-host-models" \
     -ttl="720h" \
     -display-name="docstore-backend" \
     -no-default-policy \
-    2>/dev/null || echo "(token dev-app-token already exists, skipping)"
+    2>/dev/null || echo "(app token already exists, skipping)"
 
 # Host launcher token (playground_host.py on the Windows host)
 vault token create \
-    -id="dev-host-models-token" \
+    -id="${HOST_MODELS_VAULT_TOKEN}" \
     -policy="docstore-host-models-server" \
     -ttl="720h" \
     -display-name="host-models-launcher" \
     -no-default-policy \
-    2>/dev/null || echo "(token dev-host-models-token already exists, skipping)"
+    2>/dev/null || echo "(launcher token already exists, skipping)"
 
 echo ""
 echo "============================================"
@@ -110,7 +108,7 @@ echo "  Vault initialised successfully"
 echo "============================================"
 echo ""
 echo "  Secrets layout:"
-echo "    secret/docstore/config  -> DB, Redis creds"
+echo "    secret/docstore/config  -> session signing key"
 echo "    secret/docstore/kek     -> Key Encryption Key (isolated)"
 echo "    secret/docstore/host-models + pki/ -> host model servers (API key, CA)"
 echo ""
@@ -118,8 +116,8 @@ echo "  Policies:"
 echo "    docstore-app  -> read secret/data/docstore/config"
 echo "    docstore-kek  -> read secret/data/docstore/kek"
 echo ""
-echo "  Token 'dev-app-token' has BOTH policies"
+echo "  The app token (VAULT_TOKEN in .env) has BOTH policies"
 echo "    (backend + worker need the KEK for encryption)"
 echo ""
-echo "  Vault UI: http://localhost:8200  (token: dev-root-token)"
+echo "  Vault UI: https://localhost:8200  (token: VAULT_DEV_ROOT_TOKEN_ID in .env)"
 echo "============================================"
