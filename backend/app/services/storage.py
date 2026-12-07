@@ -14,6 +14,7 @@ from typing import IO
 
 import urllib3
 from minio import Minio
+from minio.credentials import CertificateIdentityProvider
 from minio.error import S3Error
 
 from app.config import settings
@@ -28,7 +29,7 @@ def get_client() -> Minio:
     """Lazily construct a MinIO client (idempotent)."""
     global _client
     if _client is None:
-        http_client = None
+        http_client = credentials = None
         if settings.minio_secure and settings.internal_tls_ca:
             # minio's own default pool, but trusting the internal CA instead of certifi
             http_client = urllib3.PoolManager(
@@ -36,14 +37,22 @@ def get_client() -> Minio:
                 maxsize=10,
                 cert_reqs="CERT_REQUIRED",
                 ca_certs=settings.internal_tls_ca,
+                cert_file=settings.internal_tls_cert or None,
+                key_file=settings.internal_tls_key or None,
                 retries=urllib3.Retry(
                     total=5, backoff_factor=0.2, status_forcelist=[500, 502, 503, 504]
                 ),
             )
+            if settings.internal_tls_cert:
+                # the certificate is exchanged for temporary keys, renewed when they expire
+                credentials = CertificateIdentityProvider(
+                    sts_endpoint=f"https://{settings.minio_endpoint}", http_client=http_client
+                )
         _client = Minio(
             settings.minio_endpoint,
-            access_key=settings.minio_access_key,
-            secret_key=settings.minio_secret_key,
+            access_key=None if credentials else settings.minio_access_key,
+            secret_key=None if credentials else settings.minio_secret_key,
+            credentials=credentials,
             secure=settings.minio_secure,
             http_client=http_client,
         )
